@@ -1,0 +1,13 @@
+[package]
+name = "system-cleaner"
+version = "5.0.0"
+edition = "2021"
+description = "Windows 系統清理工具 Rust 版（system-cleaner-bat v4 的 Rust 重寫）"
+
+# 刻意不使用任何外部 crate：只用標準函式庫，方便學習與跨平台編譯。
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true

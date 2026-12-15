@@ -1,21 +1,24 @@
-# 系統清理工具 System Cleaner (.bat)
+# 系統清理工具 System Cleaner
 
-Windows 系統暫存檔與瀏覽器快取清理批次檔，v1～v4 四個版本演進保存。
+Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**（repo 根目錄的 `system-cleaner-v1.bat`～`system-cleaner-v4.bat`），**v5 起以 Rust 重寫**（原始碼在 [`rust/`](rust/)，單一 exe 執行檔，含清理容量統計）。
 
-## 版本
+## 版本沿革
 
-| 檔案 | 說明 |
-|---|---|
-| `system-cleaner-v1.bat` | 初版：清除 IE / Chrome / Firefox 暫存檔與系統垃圾（Big5） |
-| `system-cleaner-v2.bat` | v2.0 Optimized：結束瀏覽器程序後清除快取（英文介面） |
-| `system-cleaner-v3.bat` | v3.0 Full Edition：完整版，含 Discord / Telegram / WhatsApp 快取（英文介面） |
-| `system-cleaner-v4.bat` | v4.0 繁體中文優化版（Big5/CP950 + CRLF）：預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM |
+| 版本 | 形式 | 說明 |
+|---|---|---|
+| v1.0 | bat | 初版：清除 IE / Chrome / Firefox 暫存檔與系統垃圾（Big5） |
+| v2.0 | bat | Optimized：結束瀏覽器程序後清除快取（英文介面） |
+| v3.0 | bat | Full Edition：完整版，含 Discord / Telegram / WhatsApp 快取（英文介面） |
+| v4.0 | bat | 繁體中文優化版（Big5/CP950 + CRLF）：預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM |
+| v5.0 | Rust exe | v4 的 Rust 重寫：行為與 v4 一致，新增每項與總計的釋放容量統計，UTF-8 中文介面，無 Big5 編碼問題 |
 
-## v4 使用方式
+下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5 為 `system-cleaner-5.0.0-win-x64.exe`）
 
-直接雙擊執行會先要求確認。參數：
+## 使用方式（v4 bat / v5 exe 通用）
 
-- `/dryrun` 只列出將刪除的項目，不實際刪除
+直接雙擊執行會先要求確認。參數（v5 同時接受 `/xxx` 與 `--xxx`）：
+
+- `/dryrun` 只列出將刪除的項目與容量，不實際刪除
 - `/y` 跳過確認直接執行
 - `/nokill` 不結束瀏覽器程序
 - `/privacy` 連 Cookie 與最近開啟紀錄一起清
@@ -23,4 +26,15 @@ Windows 系統暫存檔與瀏覽器快取清理批次檔，v1～v4 四個版本�
 - `/dism` 執行 DISM 元件清理
 - `/nopause` 結束後不暫停
 
-> 注意：v1、v4 為 Big5 編碼，請勿用 UTF-8 重新存檔，否則中文會亂碼且批次解析錯誤。
+預設清理：使用者與系統暫存、INetCache、Chrome / Edge / Brave / Firefox / Opera 快取、資源回收筒。預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM；系統暫存清理需要系統管理員權限。
+
+> 注意：v1、v4 bat 為 Big5 編碼，請勿用 UTF-8 重新存檔，否則中文會亂碼且批次解析錯誤。v5 exe 無此問題。
+
+## v5 從原始碼建置
+
+```powershell
+cd rust
+cargo build --release
+```
+
+產出 `rust/target/release/system-cleaner.exe`（Windows x64，無外部 crate 依賴）。
