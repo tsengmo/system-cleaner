@@ -11,10 +11,15 @@ Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**�
 | v3.0 | bat | Full Edition：完整版，含 Discord / Telegram / WhatsApp 快取（英文介面） |
 | v4.0 | bat | 繁體中文優化版（Big5/CP950 + CRLF）：預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM |
 | v5.0 | Rust exe | v4 的 Rust 重寫：行為與 v4 一致，新增每項與總計的釋放容量統計，UTF-8 中文介面，無 Big5 編碼問題 |
+| v5.1 | Rust GUI exe | 新增圖形介面版（勾選選項、預覽掃描、即時 log、容量總計）與程式圖示；CLI 版行為不變，兩者共用同一套清理核心 |
 
-下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5 為 `system-cleaner-5.0.0-win-x64.exe`）
+下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.1 為 GUI 版 `system-cleaner-gui-5.1.0-win-x64.exe`）
 
-## 使用方式（v4 bat / v5 exe 通用）
+## GUI 版（v5.1 起）
+
+下載 `system-cleaner-gui-5.1.0-win-x64.exe` 後直接雙擊開啟視窗：勾選需要的選項（隱私模式、Prefetch、DISM、不關閉瀏覽器），先按「預覽掃描」看預計清出多少，確認後按「開始清理」。清理過程即時顯示在視窗下方，完成後顯示總計容量。需要完整清理系統暫存檔時，右鍵以系統管理員身分執行。
+
+## 使用方式（v4 bat / v5 CLI exe 通用）
 
 直接雙擊執行會先要求確認。參數（v5 同時接受 `/xxx` 與 `--xxx`）：
 
@@ -37,4 +42,4 @@ cd rust
 cargo build --release
 ```
 
-產出 `rust/target/release/system-cleaner.exe`（Windows x64，無外部 crate 依賴）。
+產出 `rust/target/release/system-cleaner.exe`（CLI 版，只用標準函式庫）。GUI 版：`cargo build --release --bin system-cleaner-gui`（使用 eframe/egui，圖示在 `rust/assets/icon.ico`，由 `build.rs` 嵌入 exe）。
