@@ -1,8 +1,8 @@
-//! 系統清理工具 GUI 版（v5.2）
+//! 系統清理工具 GUI 版（v5.2.1）
 //!
 //! 清理邏輯與 CLI 版共用 lib.rs；清理在背景執行緒執行，
 //! 逐行訊息透過 channel 送回視窗即時顯示，UI 不凍結。
-//! v5.2：深色主題、卡片化版面、管理員重啟按鈕（功能不變）。
+//! v5.2.1：深色主題、卡片化版面、管理員重啟按鈕（功能不變）。
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -242,6 +242,7 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::same(20)),
             )
             .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
                 // ---- 標題列 ----
                 ui.horizontal(|ui| {
                     // 圖示感色塊（呼應藍底圖示）
@@ -277,7 +278,7 @@ impl eframe::App for App {
                             .inner_margin(egui::Margin::symmetric(12, 4))
                             .show(ui, |ui| {
                                 ui.label(
-                                    egui::RichText::new("v5.2").size(13.0).strong().color(TEXT),
+                                    egui::RichText::new("v5.2.1").size(13.0).strong().color(TEXT),
                                 );
                             });
                         if self.admin {
@@ -300,6 +301,7 @@ impl eframe::App for App {
 
                 // ---- 說明卡 ----
                 card().show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("●").size(13.0).color(GREEN));
                         ui.label(
@@ -339,6 +341,7 @@ impl eframe::App for App {
                         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(120, 84, 20)))
                         .inner_margin(egui::Margin::same(14))
                         .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
                             ui.horizontal(|ui| {
                                 ui.label(
                                     egui::RichText::new(
@@ -376,6 +379,7 @@ impl eframe::App for App {
 
                 // ---- 選項卡 ----
                 card().show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
                     ui.label(
                         egui::RichText::new("清理選項")
                             .size(16.0)
@@ -412,7 +416,11 @@ impl eframe::App for App {
                 });
                 ui.add_space(14.0);
 
-                // ---- 按鈕列 ----
+                // ---- 按鈕列（撐滿寬度平分）----
+                let btn_w = {
+                    let reserve = if self.running { 120.0 } else { 0.0 };
+                    ((ui.available_width() - reserve - 10.0) / 2.0).max(140.0)
+                };
                 ui.horizontal(|ui| {
                     if ui
                         .add_enabled(
@@ -426,7 +434,7 @@ impl eframe::App for App {
                             .fill(PANEL_LIGHT)
                             .stroke(egui::Stroke::new(1.0, BORDER))
                             .corner_radius(egui::CornerRadius::same(10))
-                            .min_size(egui::vec2(170.0, 46.0)),
+                            .min_size(egui::vec2(btn_w, 46.0)),
                         )
                         .clicked()
                     {
@@ -443,7 +451,7 @@ impl eframe::App for App {
                             )
                             .fill(ACCENT)
                             .corner_radius(egui::CornerRadius::same(10))
-                            .min_size(egui::vec2(170.0, 46.0)),
+                            .min_size(egui::vec2(btn_w, 46.0)),
                         )
                         .clicked()
                     {
@@ -465,6 +473,7 @@ impl eframe::App for App {
                         .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(34, 90, 55)))
                         .inner_margin(egui::Margin::same(16))
                         .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
                             ui.horizontal(|ui| {
                                 ui.label(
                                     egui::RichText::new(if dry_run {
@@ -499,6 +508,7 @@ impl eframe::App for App {
                     .stroke(egui::Stroke::new(1.0, BORDER))
                     .inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
                         egui::ScrollArea::vertical()
                             .stick_to_bottom(true)
                             .max_height(log_height)
@@ -591,13 +601,13 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("系統清理工具 v5.2")
+            .with_title("系統清理工具 v5.2.1")
             .with_inner_size([760.0, 680.0])
             .with_min_inner_size([600.0, 540.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "系統清理工具 v5.2",
+        "系統清理工具 v5.2.1",
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )

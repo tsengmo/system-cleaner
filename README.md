@@ -13,8 +13,9 @@ Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**�
 | v5.0 | Rust exe | v4 的 Rust 重寫：行為與 v4 一致，新增每項與總計的釋放容量統計，UTF-8 中文介面，無 Big5 編碼問題 |
 | v5.1 | Rust GUI exe | 新增圖形介面版（勾選選項、預覽掃描、即時 log、容量總計）與程式圖示；CLI 版行為不變，兩者共用同一套清理核心 |
 | v5.2 | Rust GUI exe | GUI 美化：深色主題、卡片化版面、選項說明、總計大字顯示；非管理員時可一鍵以系統管理員身分重新啟動。清理功能與 CLI 行為不變 |
+| v5.2.1 | Rust GUI exe | 修正版面寬度：卡片、按鈕列與 log 區撐滿視窗寬度，縮放時跟著伸縮 |
 
-下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.2 為 GUI 版 `system-cleaner-gui-5.2.0-win-x64.exe`（v5.1 GUI 版亦保留））
+下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.2.1 為 GUI 版 `system-cleaner-gui-5.2.1-win-x64.exe`（v5.1/v5.2 GUI 版亦保留））
 
 ## GUI 版（v5.1 起，v5.2 深色主題）
 
