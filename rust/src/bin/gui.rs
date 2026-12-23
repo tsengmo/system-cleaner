@@ -1,7 +1,7 @@
-//! 系統清理工具 GUI 版（v5.3.1）
+//! 系統清理工具 GUI 版（v5.3.2）
 //!
-//! 首頁為工具卡片牆（快取清理、殘留清理、系統清理、應用管理、
-//! 空間分析、重複檔案），每模組流程統一：掃描 → 結果清單勾選 →
+//! 首頁為六模組單欄列表（快取清理、殘留清理、系統清理、應用管理、
+//! 空間分析、重複檔案，v5.3.2 回到 v5.2.1 單欄版面），每模組流程統一：掃描 → 結果清單勾選 →
 //! 預覽容量 → 確認清理 → 結果總計。清理邏輯在 lib.rs / modules.rs，
 //! 與 CLI 版共用；掃描與清理在背景執行緒執行，UI 不凍結。
 
@@ -404,7 +404,17 @@ fn option_row(ui: &mut egui::Ui, value: &mut bool, title: &str, desc: &str) {
     );
     ui.horizontal(|ui| {
         ui.add_space(26.0);
-        ui.label(egui::RichText::new(desc).size(13.0).color(MUTED));
+        let w = (ui.available_width() - 26.0).max(120.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(w, 18.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_max_width(w);
+                ui.add(egui::Label::new(
+                    egui::RichText::new(desc).size(13.0).color(MUTED),
+                ).wrap());
+            },
+        );
     });
     ui.add_space(4.0);
 }
@@ -424,59 +434,57 @@ fn restart_as_admin(ctx: &egui::Context) {
 }
 
 impl App {
-    /// 工具卡片牆：固定兩欄（窄視窗一欄），卡片寬度由可用寬度均分。
-    /// v5.3.1：不再三欄，卡片內容（說明/上次結果）一律換行，
-    /// 避免長文字撐寬捲動內容、右側卡片被截斷（v5.3.0 跑版根因）。
-    fn card_wall(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        // 預留垂直捲軸寬度，避免右側卡片被捲軸蓋住/截斷。
-        let width = (ui.available_width() - 28.0).max(320.0);
-        let cols = if width >= 640.0 { 2 } else { 1 };
-        let gap = 12.0;
-        let card_w = (width - gap * (cols as f32 - 1.0) - 8.0) / cols as f32;
+    /// 六模組單欄列表（v5.3.2 回到 v5.2.1 單欄撐滿寫法）。
+    /// 每列寬度鎖定：圖示 44 + 間距 10 + 文字欄（剩餘寬，說明/結果換行）
+    /// + 間距 10 + 勾選框 64 + 間距 10 + 掃描按鈕 84 = 列內寬，不溢出。
+    /// 視窗 760 寬時：內容寬 760-40(邊距)=720，扣捲軸約 16 → 列寬約 704，
+    /// 列內寬 704-32(frame 內距)=672，文字欄 = 672-44-10-10-64-10-84 = 450。
+    fn module_list(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let kinds = ModuleKind::all();
-        for row in 0..kinds.len().div_ceil(cols) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for col in 0..cols {
-                    let idx = row * cols + col;
-                    if idx >= kinds.len() {
-                        break;
-                    }
-                    let kind = kinds[idx];
-                    let selected = self.selected == Some(idx);
-                    egui::Frame::new()
-                        .fill(PANEL)
-                        .corner_radius(egui::CornerRadius::same(12))
-                        .stroke(egui::Stroke::new(
-                            if selected { 2.0 } else { 1.0 },
-                            if selected { ACCENT_HOVER } else { BORDER },
-                        ))
-                        .inner_margin(egui::Margin::same(16))
-                        .show(ui, |ui| {
-                            ui.set_width(card_w - 32.0);
-                            ui.set_max_width(card_w - 32.0);
-                            ui.set_min_height(132.0);
-                            ui.horizontal(|ui| {
-                                let (rect, _) = ui.allocate_exact_size(
-                                    egui::vec2(44.0, 44.0),
-                                    egui::Sense::hover(),
-                                );
-                                ui.painter().rect_filled(
-                                    rect,
-                                    egui::CornerRadius::same(11),
-                                    CARD_ICON_COLORS[idx],
-                                );
-                                ui.painter().text(
-                                    rect.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    kind.icon(),
-                                    egui::FontId::proportional(22.0),
-                                    egui::Color32::WHITE,
-                                );
-                                ui.vertical(|ui| {
+        for (idx, kind) in kinds.iter().enumerate() {
+            let kind = *kind;
+            let selected = self.selected == Some(idx);
+            // 列寬 = 可用寬（已扣捲軸），不另加 min_width 撐寬。
+            let row_w = ui.available_width();
+            egui::Frame::new()
+                .fill(PANEL)
+                .corner_radius(egui::CornerRadius::same(12))
+                .stroke(egui::Stroke::new(
+                    if selected { 2.0 } else { 1.0 },
+                    if selected { ACCENT_HOVER } else { BORDER },
+                ))
+                .inner_margin(egui::Margin::same(16))
+                .show(ui, |ui| {
+                    let inner_w = (row_w - 32.0).max(300.0);
+                    ui.set_width(inner_w);
+                    ui.set_max_width(inner_w);
+                    // 文字欄寬度 = 列內寬扣掉固定欄位與間距，保證加總不超寬。
+                    let text_w = (inner_w - 44.0 - 10.0 - 10.0 - 64.0 - 10.0 - 84.0).max(160.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+                        ui.painter().rect_filled(
+                            rect,
+                            egui::CornerRadius::same(11),
+                            CARD_ICON_COLORS[idx],
+                        );
+                        ui.painter().text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            kind.icon(),
+                            egui::FontId::proportional(22.0),
+                            egui::Color32::WHITE,
+                        );
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(text_w, 64.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_max_width(text_w);
+                                ui.horizontal(|ui| {
                                     ui.label(
                                         egui::RichText::new(kind.title())
-                                            .size(18.0)
+                                            .size(17.0)
                                             .strong()
                                             .color(TEXT),
                                     );
@@ -486,17 +494,14 @@ impl App {
                                             .color(MUTED),
                                     );
                                 });
-                            });
-                            ui.add_space(6.0);
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(kind.desc()).size(13.0).color(MUTED),
-                                )
-                                .wrap(),
-                            );
-                            ui.add_space(6.0);
-                            ui.horizontal(|ui| {
-                                ui.checkbox(&mut self.checked_modules[idx], "一鍵");
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(kind.desc())
+                                            .size(13.0)
+                                            .color(MUTED),
+                                    )
+                                    .wrap(),
+                                );
                                 let last = self.last_result[idx]
                                     .clone()
                                     .unwrap_or_else(|| "尚未掃描".to_string());
@@ -506,33 +511,35 @@ impl App {
                                     )
                                     .wrap(),
                                 );
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui
-                                            .add_enabled(
-                                                !self.running,
-                                                egui::Button::new(
-                                                    egui::RichText::new("掃描")
-                                                        .size(14.0)
-                                                        .strong()
-                                                        .color(egui::Color32::WHITE),
-                                                )
-                                                .fill(ACCENT)
-                                                .corner_radius(egui::CornerRadius::same(8))
-                                                .min_size(egui::vec2(76.0, 34.0)),
-                                            )
-                                            .clicked()
-                                        {
-                                            self.start_scan(idx, ctx);
-                                        }
-                                    },
-                                );
-                            });
-                        });
-                }
-            });
-            ui.add_space(gap);
+                            },
+                        );
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(64.0, 44.0),
+                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                            |ui| {
+                                ui.checkbox(&mut self.checked_modules[idx], "一鍵");
+                            },
+                        );
+                        if ui
+                            .add_enabled(
+                                !self.running,
+                                egui::Button::new(
+                                    egui::RichText::new("掃描")
+                                        .size(14.0)
+                                        .strong()
+                                        .color(egui::Color32::WHITE),
+                                )
+                                .fill(ACCENT)
+                                .corner_radius(egui::CornerRadius::same(8))
+                                .min_size(egui::vec2(84.0, 38.0)),
+                            )
+                            .clicked()
+                        {
+                            self.start_scan(idx, ctx);
+                        }
+                    });
+                });
+            ui.add_space(10.0);
         }
     }
 
@@ -540,10 +547,10 @@ impl App {
     fn module_detail(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(idx) = self.selected else {
             card().show(ui, |ui| {
-                ui.set_min_width((ui.available_width() - 28.0).max(320.0));
+                ui.set_max_width(ui.available_width());
                 ui.label(
                     egui::RichText::new(
-                        "點任一工具卡的「掃描」開始。先掃描報告、勾選確認才會刪除；不會刪除下載、文件、桌面、瀏覽器密碼與書籤。",
+                        "點任一模組列的「掃描」開始。先掃描報告、勾選確認才會刪除；不會刪除下載、文件、桌面、瀏覽器密碼與書籤。",
                     )
                     .size(14.5)
                     .color(MUTED),
@@ -553,7 +560,7 @@ impl App {
         };
         let kind = ModuleKind::all()[idx];
         card().show(ui, |ui| {
-            ui.set_min_width((ui.available_width() - 28.0).max(320.0));
+            ui.set_max_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(format!("{} {}", kind.title(), kind.subtitle()))
@@ -639,7 +646,7 @@ impl App {
 
             let Some(items) = &mut self.results[idx] else {
                 ui.label(
-                    egui::RichText::new("尚未掃描，按上方卡片的「掃描」。")
+                    egui::RichText::new("尚未掃描，按上方模組列的「掃描」。")
                         .size(14.0)
                         .color(MUTED),
                 );
@@ -651,7 +658,7 @@ impl App {
                 .max_height(320.0)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    ui.set_min_width((ui.available_width() - 28.0).max(320.0));
+                    ui.set_max_width(ui.available_width());
                     for item in items.iter_mut() {
                         ui.horizontal(|ui| {
                             if item.action == ItemAction::ReportOnly {
@@ -662,24 +669,29 @@ impl App {
                                     egui::Checkbox::new(&mut item.checked, ""),
                                 );
                             }
-                            ui.vertical(|ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        egui::RichText::new(&item.label)
-                                            .size(14.5)
-                                            .strong()
-                                            .color(TEXT),
-                                    );
-                                    ui.label(
-                                        egui::RichText::new(human(item.size))
-                                            .size(14.0)
-                                            .strong()
-                                            .color(GREEN),
-                                    );
-                                });
-                                ui.label(
-                                    egui::RichText::new(&item.detail).size(12.0).color(MUTED),
-                                );
+                            let text_w = (ui.available_width() - 8.0).max(160.0);
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(text_w, 40.0),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.set_max_width(text_w);
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(
+                                            egui::RichText::new(&item.label)
+                                                .size(14.5)
+                                                .strong()
+                                                .color(TEXT),
+                                        );
+                                        ui.label(
+                                            egui::RichText::new(human(item.size))
+                                                .size(14.0)
+                                                .strong()
+                                                .color(GREEN),
+                                        );
+                                    });
+                                    ui.add(egui::Label::new(
+                                        egui::RichText::new(&item.detail).size(12.0).color(MUTED),
+                                    ).wrap());
                                 if kind == ModuleKind::Storage {
                                     let frac = item.size as f32 / max_size as f32;
                                     let bar_w = (ui.available_width() - 8.0).max(60.0);
@@ -700,7 +712,8 @@ impl App {
                                         ACCENT_HOVER,
                                     );
                                 }
-                            });
+                                },
+                            );
                         });
                         ui.add_space(4.0);
                     }
@@ -714,17 +727,18 @@ impl App {
                     .filter(|i| i.checked && i.action != ItemAction::ReportOnly)
                     .count();
                 ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "已勾選 {checked_count} 項，預計釋放 {}",
+                        human(checked)
+                    ))
+                    .size(15.0)
+                    .strong()
+                    .color(TEXT),
+                );
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "已勾選 {checked_count} 項，預計釋放 {}",
-                            human(checked)
-                        ))
-                        .size(15.0)
-                        .strong()
-                        .color(TEXT),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    {
                         if ui
                             .add_enabled(
                                 !self.running && checked_count > 0,
@@ -742,7 +756,7 @@ impl App {
                         {
                             self.confirm_clean_idx = Some(idx);
                         }
-                    });
+                    }
                 });
             }
         });
@@ -757,7 +771,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::same(20)))
             .show(ui, |ui| {
-                ui.set_min_width((ui.available_width() - 28.0).max(320.0));
+                ui.set_max_width(ui.available_width());
                 ui.set_max_width(ui.available_width());
                 egui::ScrollArea::vertical()
                     .id_salt("main-scroll")
@@ -785,13 +799,13 @@ impl eframe::App for App {
                                         .color(TEXT),
                                 );
                                 ui.label(
-                                    egui::RichText::new("工具卡片牆 · 先掃描、再清理 · 不上傳任何資料")
+                                    egui::RichText::new("先掃描、再清理 · 不上傳任何資料")
                                         .size(13.5)
                                         .color(MUTED),
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                pill(ui, "v5.3.1", PANEL_LIGHT, TEXT);
+                                pill(ui, "v5.3.2", PANEL_LIGHT, TEXT);
                                 if self.admin {
                                     pill(ui, "系統管理員", GREEN_BG, GREEN);
                                 }
@@ -809,45 +823,37 @@ impl eframe::App for App {
                                 ))
                                 .inner_margin(egui::Margin::same(14))
                                 .show(ui, |ui| {
-                                    ui.set_min_width((ui.available_width() - 28.0).max(320.0));
-                                    ui.horizontal(|ui| {
-                                        ui.add(
-                                            egui::Label::new(
-                                                egui::RichText::new(
-                                                    "目前不是系統管理員身分，系統暫存檔與進階項目會略過。",
-                                                )
-                                                .size(14.5)
-                                                .color(AMBER),
+                                    ui.set_max_width(ui.available_width());
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(
+                                                "目前不是系統管理員身分，系統暫存檔與進階項目會略過。",
                                             )
-                                            .wrap(),
-                                        );
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                #[cfg(windows)]
-                                                if ui
-                                                    .add(
-                                                        egui::Button::new(
-                                                            egui::RichText::new(
-                                                                "以系統管理員身分重新啟動",
-                                                            )
-                                                            .size(14.0)
-                                                            .strong()
-                                                            .color(egui::Color32::from_rgb(
-                                                                30, 20, 0,
-                                                            )),
-                                                        )
-                                                        .fill(AMBER)
-                                                        .corner_radius(egui::CornerRadius::same(8))
-                                                        .min_size(egui::vec2(0.0, 36.0)),
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    restart_as_admin(ctx);
-                                                }
-                                            },
-                                        );
-                                    });
+                                            .size(14.5)
+                                            .color(AMBER),
+                                        )
+                                        .wrap(),
+                                    );
+                                    ui.add_space(8.0);
+                                    #[cfg(windows)]
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new(
+                                                    "以系統管理員身分重新啟動",
+                                                )
+                                                .size(14.0)
+                                                .strong()
+                                                .color(egui::Color32::from_rgb(30, 20, 0)),
+                                            )
+                                            .fill(AMBER)
+                                            .corner_radius(egui::CornerRadius::same(8))
+                                            .min_size(egui::vec2(260.0, 36.0)),
+                                        )
+                                        .clicked()
+                                    {
+                                        restart_as_admin(ctx);
+                                    }
                                 });
                             ui.add_space(12.0);
                         }
@@ -882,7 +888,7 @@ impl eframe::App for App {
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(
-                                        "勾選下方卡片後按一鍵，依序掃描＋清理；殘留/重複檔案只掃描，需勾選確認才刪。",
+                                        "勾選下方模組後按一鍵，依序掃描＋清理；殘留/重複檔案只掃描，需勾選確認才刪。",
                                     )
                                     .size(13.5)
                                     .color(MUTED),
@@ -892,8 +898,8 @@ impl eframe::App for App {
                             ui.add_space(12.0);
                         }
 
-                        // ---- 卡片牆 ----
-                        self.card_wall(ui, ctx);
+                        // ---- 模組單欄列表 ----
+                        self.module_list(ui, ctx);
                         ui.add_space(2.0);
 
                         // ---- 模組明細 ----
@@ -911,7 +917,7 @@ impl eframe::App for App {
                                 ))
                                 .inner_margin(egui::Margin::same(16))
                                 .show(ui, |ui| {
-                                    ui.set_min_width((ui.available_width() - 28.0).max(320.0));
+                                    ui.set_max_width(ui.available_width());
                                     ui.horizontal(|ui| {
                                         ui.label(
                                             egui::RichText::new(if dry_run {
@@ -940,7 +946,7 @@ impl eframe::App for App {
                             .stroke(egui::Stroke::new(1.0, BORDER))
                             .inner_margin(egui::Margin::same(14))
                             .show(ui, |ui| {
-                                ui.set_min_width((ui.available_width() - 28.0).max(320.0));
+                                ui.set_max_width(ui.available_width());
                                 egui::ScrollArea::vertical()
                                     .id_salt("log-scroll")
                                     .stick_to_bottom(true)
@@ -1183,14 +1189,14 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("系統清理工具 v5.3.1")
-            .with_inner_size([980.0, 760.0])
-            .with_min_inner_size([860.0, 640.0])
-            .with_max_inner_size([1280.0, 1000.0]),
+            .with_title("系統清理工具 v5.3.2")
+            .with_inner_size([760.0, 680.0])
+            .with_min_inner_size([700.0, 600.0])
+            .with_max_inner_size([900.0, 1000.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "系統清理工具 v5.3.1",
+        "系統清理工具 v5.3.2",
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )

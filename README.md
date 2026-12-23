@@ -16,12 +16,13 @@ Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**�
 | v5.2.1 | Rust GUI exe | 修正版面寬度：卡片、按鈕列與 log 區撐滿視窗寬度，縮放時跟著伸縮 |
 | v5.3.0 | Rust GUI/CLI exe | 工具卡片牆模組化：快取清理、殘留清理、系統清理、應用管理、空間分析、重複檔案；卡片勾選後按頂部「一鍵清理」依序掃描＋清理（預設勾快取＋系統），殘留/重複只掃描、勾選確認才刪 |
 | v5.3.1 | Rust GUI/CLI exe | 修正卡片牆版面跑掉：固定初始視窗 980×760、卡片固定兩欄、長說明換行不撐寬內容，右側卡片不再被截斷 |
+| v5.3.2 | Rust GUI/CLI exe | 5.3.1 實機仍跑版，改回 v5.2.1 單欄撐滿版面（760×680）：六模組單欄列表，每列圖示＋名稱＋說明換行＋勾選框＋掃描按鈕，欄寬鎖定不溢出；頂部一鍵清理保留 |
 
-下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.3.1 為 GUI 版 `system-cleaner-gui-5.3.1-win-x64.exe`＋CLI 版 `system-cleaner-5.3.1-win-x64.exe`；舊版 GUI 亦保留）
+下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.3.2 為 GUI 版 `system-cleaner-gui-5.3.2-win-x64.exe`＋CLI 版 `system-cleaner-5.3.2-win-x64.exe`；舊版 GUI 亦保留）
 
-## GUI 版（v5.3 工具卡片牆）
+## GUI 版（v5.3 模組列表）
 
-下載 `system-cleaner-gui-5.3.1-win-x64.exe` 後直接雙擊開啟視窗。首頁頂部有「一鍵清理」大按鈕，六張工具卡各有勾選框（預設勾快取＋系統），勾好按一鍵依序掃描＋清理；每卡也有圖示、名稱、說明、上次掃描結果、掃描按鈕，深色主題、卡片撐滿寬度、固定兩欄排列（窄視窗一欄）：
+下載 `system-cleaner-gui-5.3.2-win-x64.exe` 後直接雙擊開啟視窗（760×680）。首頁頂部有「一鍵清理」大按鈕，六個模組單欄列表、每列有勾選框（預設勾快取＋系統），勾好按一鍵依序掃描＋清理；每列也有圖示、名稱、說明、上次掃描結果、掃描按鈕，深色主題、單欄撐滿寬度：
 
 | 模組 | 功能 | 刪除行為 |
 |---|---|---|
