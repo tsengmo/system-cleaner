@@ -1727,7 +1727,7 @@ dependencies = [
 
 [[package]]
 name = "system-cleaner"
-version = "5.2.1"
+version = "5.3.3"
 dependencies = [
  "eframe",
  "winresource",
