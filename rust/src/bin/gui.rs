@@ -1,4 +1,4 @@
-//! 系統清理工具 GUI 版（v5.3.0）
+//! 系統清理工具 GUI 版（v5.3.1）
 //!
 //! 首頁為工具卡片牆（快取清理、殘留清理、系統清理、應用管理、
 //! 空間分析、重複檔案），每模組流程統一：掃描 → 結果清單勾選 →
@@ -424,17 +424,13 @@ fn restart_as_admin(ctx: &egui::Context) {
 }
 
 impl App {
-    /// 工具卡片牆：寬度 >=900 三欄、>=600 兩欄、其餘一欄，卡片撐滿寬度。
+    /// 工具卡片牆：固定兩欄（窄視窗一欄），卡片寬度由可用寬度均分。
+    /// v5.3.1：不再三欄，卡片內容（說明/上次結果）一律換行，
+    /// 避免長文字撐寬捲動內容、右側卡片被截斷（v5.3.0 跑版根因）。
     fn card_wall(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         // 預留垂直捲軸寬度，避免右側卡片被捲軸蓋住/截斷。
         let width = (ui.available_width() - 28.0).max(320.0);
-        let cols = if width >= 900.0 {
-            3
-        } else if width >= 600.0 {
-            2
-        } else {
-            1
-        };
+        let cols = if width >= 640.0 { 2 } else { 1 };
         let gap = 12.0;
         let card_w = (width - gap * (cols as f32 - 1.0) - 8.0) / cols as f32;
         let kinds = ModuleKind::all();
@@ -458,6 +454,7 @@ impl App {
                         .inner_margin(egui::Margin::same(16))
                         .show(ui, |ui| {
                             ui.set_width(card_w - 32.0);
+                            ui.set_max_width(card_w - 32.0);
                             ui.set_min_height(132.0);
                             ui.horizontal(|ui| {
                                 let (rect, _) = ui.allocate_exact_size(
@@ -491,14 +488,24 @@ impl App {
                                 });
                             });
                             ui.add_space(6.0);
-                            ui.label(egui::RichText::new(kind.desc()).size(13.0).color(MUTED));
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(kind.desc()).size(13.0).color(MUTED),
+                                )
+                                .wrap(),
+                            );
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
                                 ui.checkbox(&mut self.checked_modules[idx], "一鍵");
                                 let last = self.last_result[idx]
                                     .clone()
                                     .unwrap_or_else(|| "尚未掃描".to_string());
-                                ui.label(egui::RichText::new(last).size(13.0).color(GREEN));
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(last).size(13.0).color(GREEN),
+                                    )
+                                    .wrap(),
+                                );
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
@@ -751,6 +758,7 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::same(20)))
             .show(ui, |ui| {
                 ui.set_min_width((ui.available_width() - 28.0).max(320.0));
+                ui.set_max_width(ui.available_width());
                 egui::ScrollArea::vertical()
                     .id_salt("main-scroll")
                     .auto_shrink([false, false])
@@ -783,7 +791,7 @@ impl eframe::App for App {
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                pill(ui, "v5.3.0", PANEL_LIGHT, TEXT);
+                                pill(ui, "v5.3.1", PANEL_LIGHT, TEXT);
                                 if self.admin {
                                     pill(ui, "系統管理員", GREEN_BG, GREEN);
                                 }
@@ -803,12 +811,15 @@ impl eframe::App for App {
                                 .show(ui, |ui| {
                                     ui.set_min_width((ui.available_width() - 28.0).max(320.0));
                                     ui.horizontal(|ui| {
-                                        ui.label(
-                                            egui::RichText::new(
-                                                "目前不是系統管理員身分，系統暫存檔與進階項目會略過。",
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(
+                                                    "目前不是系統管理員身分，系統暫存檔與進階項目會略過。",
+                                                )
+                                                .size(14.5)
+                                                .color(AMBER),
                                             )
-                                            .size(14.5)
-                                            .color(AMBER),
+                                            .wrap(),
                                         );
                                         ui.with_layout(
                                             egui::Layout::right_to_left(egui::Align::Center),
@@ -864,17 +875,20 @@ impl eframe::App for App {
                                 {
                                     self.show_confirm_oneclick = true;
                                 }
-                                ui.label(
+                                if self.running {
+                                    ui.spinner();
+                                }
+                            });
+                            ui.add(
+                                egui::Label::new(
                                     egui::RichText::new(
                                         "勾選下方卡片後按一鍵，依序掃描＋清理；殘留/重複檔案只掃描，需勾選確認才刪。",
                                     )
                                     .size(13.5)
                                     .color(MUTED),
-                                );
-                                if self.running {
-                                    ui.spinner();
-                                }
-                            });
+                                )
+                                .wrap(),
+                            );
                             ui.add_space(12.0);
                         }
 
@@ -1169,13 +1183,14 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("系統清理工具 v5.3.0")
-            .with_inner_size([1080.0, 800.0])
-            .with_min_inner_size([920.0, 700.0]),
+            .with_title("系統清理工具 v5.3.1")
+            .with_inner_size([980.0, 760.0])
+            .with_min_inner_size([860.0, 640.0])
+            .with_max_inner_size([1280.0, 1000.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "系統清理工具 v5.3.0",
+        "系統清理工具 v5.3.1",
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )
