@@ -45,3 +45,7 @@ cargo build --release
 ```
 
 產出 `rust/target/release/system-cleaner.exe`（CLI 版，只用標準函式庫）。GUI 版：`cargo build --release --bin system-cleaner-gui`（使用 eframe/egui，圖示在 `rust/assets/icon.ico`，由 `build.rs` 嵌入 exe）。
+
+## 展示與下載
+
+- 下載最新版（APK／EXE）：https://github.com/tsengmo/system-cleaner/releases/latest
