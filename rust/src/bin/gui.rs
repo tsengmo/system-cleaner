@@ -1,9 +1,10 @@
-//! 系統清理工具 GUI 版（v5.3.3）
+//! 系統清理工具 GUI 版（v5.2.2）
 //!
-//! 首頁為六模組單欄列表（快取清理、殘留清理、系統清理、應用管理、
-//! 空間分析、重複檔案，v5.3.3 回到 v5.2.1 單欄版面），每模組流程統一：掃描 → 結果清單勾選 →
-//! 預覽容量 → 確認清理 → 結果總計。清理邏輯在 lib.rs / modules.rs，
-//! 與 CLI 版共用；掃描與清理在背景執行緒執行，UI 不凍結。
+//! 版面照 v5.2.1 原版（標題列、說明卡、選項卡、按鈕列、Log），
+//! 功能保留 v5.3 六模組（快取、殘留、系統、應用、空間、重複）
+//! 與一鍵清理勾選；不要卡片牆。每模組流程：掃描 → 結果清單勾選 →
+//! 確認清理。清理邏輯在 lib.rs / modules.rs，與 CLI 版共用；
+//! 掃描與清理在背景執行緒執行，UI 不凍結。
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -29,14 +30,6 @@ const AMBER: egui::Color32 = egui::Color32::from_rgb(252, 211, 77);
 const AMBER_BG: egui::Color32 = egui::Color32::from_rgb(58, 42, 12);
 const LOG_BG: egui::Color32 = egui::Color32::from_rgb(2, 6, 23);
 const LOG_TEXT: egui::Color32 = egui::Color32::from_rgb(165, 243, 252);
-const CARD_ICON_COLORS: [egui::Color32; 6] = [
-    egui::Color32::from_rgb(37, 99, 235),
-    egui::Color32::from_rgb(217, 119, 6),
-    egui::Color32::from_rgb(5, 150, 105),
-    egui::Color32::from_rgb(124, 58, 237),
-    egui::Color32::from_rgb(8, 145, 178),
-    egui::Color32::from_rgb(219, 39, 119),
-];
 
 enum Msg {
     Line(String),
@@ -434,142 +427,64 @@ fn restart_as_admin(ctx: &egui::Context) {
 }
 
 impl App {
-    /// 六模組單欄列表（v5.3.3：六列固定等高、全部垂直置中對齊）。
-    /// 每列內容高固定 80、frame 內距上下 12 → 列高一律 104，間距 10。
-    /// 欄寬鎖定：圖示 48 + 間距 12 + 文字欄（剩餘寬，單行截斷不換行）
-    /// + 間距 12 + 勾選格 72 + 間距 12 + 掃描格 88 = 列內寬，不溢出。
-    /// 視窗 760 寬時列內寬約 672，文字欄約 428。
+    /// 清理模組卡：照 v5.2.1 選項卡樣式，勾選框＋粗體標題＋縮排說明，
+    /// 每列右側小掃描按鈕；勾選即一鍵清理對象（預設快取＋系統）。
     fn module_list(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        const ROW_H: f32 = 80.0;
-        let kinds = ModuleKind::all();
-        for (idx, kind) in kinds.iter().enumerate() {
-            let kind = *kind;
-            let selected = self.selected == Some(idx);
-            let row_w = ui.available_width();
-            egui::Frame::new()
-                .fill(if selected { PANEL_LIGHT } else { PANEL })
-                .corner_radius(egui::CornerRadius::same(14))
-                .stroke(egui::Stroke::new(
-                    if selected { 2.0 } else { 1.0 },
-                    if selected { ACCENT_HOVER } else { BORDER },
-                ))
-                .inner_margin(egui::Margin::symmetric(16, 12))
-                .show(ui, |ui| {
-                    let inner_w = (row_w - 32.0).max(300.0);
-                    ui.set_width(inner_w);
-                    ui.set_max_width(inner_w);
-                    let text_w = (inner_w - 48.0 - 12.0 - 12.0 - 72.0 - 12.0 - 88.0).max(150.0);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(inner_w, ROW_H),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 12.0;
-                            // 圖示：48×48，置於 48×80 格正中央
-                            let (cell, _) = ui.allocate_exact_size(
-                                egui::vec2(48.0, ROW_H),
-                                egui::Sense::hover(),
-                            );
-                            let icon_rect = egui::Rect::from_center_size(
-                                cell.center(),
-                                egui::vec2(48.0, 48.0),
-                            );
-                            ui.painter().rect_filled(
-                                icon_rect,
-                                egui::CornerRadius::same(12),
-                                CARD_ICON_COLORS[idx],
-                            );
-                            ui.painter().text(
-                                icon_rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                kind.icon(),
-                                egui::FontId::proportional(23.0),
-                                egui::Color32::WHITE,
-                            );
-                            // 文字欄：三行固定高，整欄垂直置中，單行截斷不換行
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(text_w, ROW_H),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    ui.set_max_width(text_w);
-                                    ui.spacing_mut().item_spacing.y = 3.0;
-                                    ui.add_space(7.0);
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 8.0;
-                                        ui.label(
-                                            egui::RichText::new(kind.title())
-                                                .size(17.0)
+        card().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(
+                egui::RichText::new("清理模組")
+                    .size(16.0)
+                    .strong()
+                    .color(TEXT),
+            );
+            ui.add_space(6.0);
+            let kinds = ModuleKind::all();
+            for (idx, kind) in kinds.iter().enumerate() {
+                let kind = *kind;
+                ui.add_enabled_ui(!self.running, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(
+                            &mut self.checked_modules[idx],
+                            egui::RichText::new(format!("{} {}", kind.title(), kind.subtitle()))
+                                .size(15.5)
+                                .strong()
+                                .color(TEXT),
+                        );
+                        ui.with_layout(
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            egui::RichText::new("掃描")
+                                                .size(14.0)
                                                 .strong()
                                                 .color(TEXT),
-                                        );
-                                        ui.label(
-                                            egui::RichText::new(kind.subtitle())
-                                                .size(12.0)
-                                                .color(MUTED),
-                                        );
-                                    });
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(kind.desc())
-                                                .size(13.0)
-                                                .color(MUTED),
                                         )
-                                        .truncate(),
-                                    );
-                                    let last = self.last_result[idx]
-                                        .clone()
-                                        .unwrap_or_else(|| "尚未掃描".to_string());
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(last)
-                                                .size(13.0)
-                                                .color(GREEN),
-                                        )
-                                        .truncate(),
-                                    );
-                                },
-                            );
-                            // 勾選格：72×80，勾選框垂直置中
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(72.0, ROW_H),
-                                egui::Layout::top_down(egui::Align::Center),
-                                |ui| {
-                                    ui.add_space(27.0);
-                                    ui.checkbox(
-                                        &mut self.checked_modules[idx],
-                                        egui::RichText::new("一鍵").size(14.0).color(TEXT),
-                                    );
-                                },
-                            );
-                            // 掃描格：88×80，按鈕 88×40 垂直置中，六列一致
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(88.0, ROW_H),
-                                egui::Layout::top_down(egui::Align::Center),
-                                |ui| {
-                                    ui.add_space(20.0);
-                                    if ui
-                                        .add_enabled(
-                                            !self.running,
-                                            egui::Button::new(
-                                                egui::RichText::new("掃描")
-                                                    .size(15.0)
-                                                    .strong()
-                                                    .color(egui::Color32::WHITE),
-                                            )
-                                            .fill(ACCENT)
-                                            .corner_radius(egui::CornerRadius::same(10))
-                                            .min_size(egui::vec2(88.0, 40.0)),
-                                        )
-                                        .clicked()
-                                    {
-                                        self.start_scan(idx, ctx);
-                                    }
-                                },
-                            );
-                        },
-                    );
+                                        .fill(PANEL_LIGHT)
+                                        .stroke(egui::Stroke::new(1.0, BORDER))
+                                        .corner_radius(egui::CornerRadius::same(8))
+                                        .min_size(egui::vec2(72.0, 32.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    self.start_scan(idx, ctx);
+                                }
+                            },
+                        );
+                    });
                 });
-            ui.add_space(10.0);
-        }
+                ui.horizontal(|ui| {
+                    ui.add_space(26.0);
+                    ui.label(egui::RichText::new(kind.desc()).size(13.0).color(MUTED));
+                    if let Some(last) = &self.last_result[idx] {
+                        ui.label(egui::RichText::new(last).size(13.0).color(GREEN));
+                    }
+                });
+                ui.add_space(4.0);
+            }
+        });
     }
 
     /// 選定模組的結果清單：勾選、預覽容量、確認清理。
@@ -828,19 +743,35 @@ impl eframe::App for App {
                                         .color(TEXT),
                                 );
                                 ui.label(
-                                    egui::RichText::new("先掃描、再清理 · 不上傳任何資料")
+                                    egui::RichText::new("暫存檔 · 瀏覽器快取 · 資源回收筒，一鍵清乾淨")
                                         .size(13.5)
                                         .color(MUTED),
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                pill(ui, "v5.3.3", PANEL_LIGHT, TEXT);
+                                pill(ui, "v5.2.2", PANEL_LIGHT, TEXT);
                                 if self.admin {
                                     pill(ui, "系統管理員", GREEN_BG, GREEN);
                                 }
                             });
                         });
                         ui.add_space(14.0);
+
+                        // ---- 說明卡（v5.2.1 原版）----
+                        card().show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new("●").size(13.0).color(GREEN));
+                                ui.label(egui::RichText::new("將清理：").size(15.0).strong().color(TEXT));
+                                ui.label(egui::RichText::new("使用者與系統暫存檔、瀏覽器快取、資源回收筒").size(15.0).color(TEXT));
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new("●").size(13.0).color(MUTED));
+                                ui.label(egui::RichText::new("不會刪除：").size(15.0).strong().color(TEXT));
+                                ui.label(egui::RichText::new("下載、文件、桌面、瀏覽器密碼與書籤").size(15.0).color(MUTED));
+                            });
+                        });
+                        ui.add_space(12.0);
 
                         if !self.admin {
                             egui::Frame::new()
@@ -887,6 +818,9 @@ impl eframe::App for App {
                             ui.add_space(12.0);
                         }
 
+                        // ---- 模組單欄列表 ----
+                        self.module_list(ui, ctx);
+                        ui.add_space(14.0);
                         // ---- 一鍵清理 ----
                         {
                             let n = self.checked_modules.iter().filter(|&&c| c).count();
@@ -900,13 +834,13 @@ impl eframe::App for App {
                                             egui::RichText::new(format!(
                                                 "一鍵清理（已勾選 {n} 項）"
                                             ))
-                                            .size(18.0)
+                                            .size(16.0)
                                             .strong()
                                             .color(egui::Color32::WHITE),
                                         )
                                         .fill(ACCENT)
-                                        .corner_radius(egui::CornerRadius::same(12))
-                                        .min_size(egui::vec2(btn_w, 52.0)),
+                                        .corner_radius(egui::CornerRadius::same(10))
+                                        .min_size(egui::vec2(btn_w, 46.0)),
                                     )
                                     .clicked()
                                 {
@@ -919,7 +853,7 @@ impl eframe::App for App {
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(
-                                        "勾選下方模組後按一鍵，依序掃描＋清理；殘留/重複檔案只掃描，需勾選確認才刪。",
+                                        "勾選上方模組後按一鍵，依序掃描＋清理；殘留/重複檔案只掃描，需勾選確認才刪。",
                                     )
                                     .size(13.5)
                                     .color(MUTED),
@@ -929,9 +863,6 @@ impl eframe::App for App {
                             ui.add_space(12.0);
                         }
 
-                        // ---- 模組單欄列表 ----
-                        self.module_list(ui, ctx);
-                        ui.add_space(2.0);
 
                         // ---- 模組明細 ----
                         self.module_detail(ui, ctx);
@@ -1220,14 +1151,13 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("系統清理工具 v5.3.3")
+            .with_title("系統清理工具 v5.2.2")
             .with_inner_size([760.0, 680.0])
-            .with_min_inner_size([700.0, 600.0])
-            .with_max_inner_size([900.0, 1000.0]),
+            .with_min_inner_size([600.0, 540.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "系統清理工具 v5.3.3",
+        "系統清理工具 v5.2.2",
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )
