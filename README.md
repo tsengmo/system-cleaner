@@ -1,30 +1,28 @@
 # 系統清理工具 System Cleaner
 
-Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**（repo 根目錄的 `system-cleaner-v1.bat`～`system-cleaner-v4.bat`），**v5 起以 Rust 重寫**（原始碼在 [`rust/`](rust/)，單一 exe 執行檔，含清理容量統計）。
+Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**（`bat/` 資料夾的 `system-cleaner-v1.bat`～`system-cleaner-v4.bat`），**v5 起以 Rust 重寫**（原始碼在 [`rust/`](rust/)，單一 exe 執行檔，含清理容量統計）。
 
 ## 版本沿革
 
-| 版本 | 形式 | 說明 |
-|---|---|---|
-| v1.0 | bat | 初版：清除 IE / Chrome / Firefox 暫存檔與系統垃圾（Big5） |
-| v2.0 | bat | Optimized：結束瀏覽器程序後清除快取（英文介面） |
-| v3.0 | bat | Full Edition：完整版，含 Discord / Telegram / WhatsApp 快取（英文介面） |
-| v4.0 | bat | 繁體中文優化版（Big5/CP950 + CRLF）：預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM |
-| v5.0 | Rust exe | v4 的 Rust 重寫：行為與 v4 一致，新增每項與總計的釋放容量統計，UTF-8 中文介面，無 Big5 編碼問題 |
-| v5.1 | Rust GUI exe | 新增圖形介面版（勾選選項、預覽掃描、即時 log、容量總計）與程式圖示；CLI 版行為不變，兩者共用同一套清理核心 |
-| v5.2 | Rust GUI exe | GUI 美化：深色主題、卡片化版面、選項說明、總計大字顯示；非管理員時可一鍵以系統管理員身分重新啟動。清理功能與 CLI 行為不變 |
-| v5.2.1 | Rust GUI exe | 修正版面寬度：卡片、按鈕列與 log 區撐滿視窗寬度，縮放時跟著伸縮 |
-| v5.3.0 | Rust GUI/CLI exe | 工具卡片牆模組化：快取清理、殘留清理、系統清理、應用管理、空間分析、重複檔案；卡片勾選後按頂部「一鍵清理」依序掃描＋清理（預設勾快取＋系統），殘留/重複只掃描、勾選確認才刪 |
-| v5.3.1 | Rust GUI/CLI exe | 修正卡片牆版面跑掉：固定初始視窗 980×760、卡片固定兩欄、長說明換行不撐寬內容，右側卡片不再被截斷 |
-| v5.3.3 | Rust GUI/CLI exe | UI 對齊＋美化：六列固定等高（104px）、圖示/文字/勾選/掃描按鈕全部垂直置中、單行截斷不換行、一鍵清理全寬突出 |
-| v5.2.2 | Rust GUI/CLI exe | 版面回到 v5.2.1 原版（說明卡＋選項卡＋按鈕列，不要卡片牆），功能保留 v5.3 六模組與一鍵清理勾選（預設勾快取＋系統），殘留/重複只掃描、勾選確認才刪 |
-| v5.3.2 | Rust GUI/CLI exe | 5.3.1 實機仍跑版，改回 v5.2.1 單欄撐滿版面（760×680）：六模組單欄列表，每列圖示＋名稱＋說明換行＋勾選框＋掃描按鈕，欄寬鎖定不溢出；頂部一鍵清理保留 |
+| 版本 | 形式 | 狀態 | 說明 |
+|---|---|---|---|
+| v1.0 | bat | 歷史版 | 初版：清除 IE / Chrome / Firefox 暫存檔與系統垃圾（Big5） |
+| v2.0 | bat | 歷史版 | Optimized：結束瀏覽器程序後清除快取（英文介面） |
+| v3.0 | bat | 歷史版 | Full Edition：完整版，含 Discord / Telegram / WhatsApp 快取（英文介面） |
+| v4.0 | bat | 歷史版 | 繁體中文優化版（Big5/CP950 + CRLF）：預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM |
+| v5.0 | Rust exe | 歷史版 | v4 的 Rust 重寫：行為與 v4 一致，新增每項與總計的釋放容量統計，UTF-8 中文介面 |
+| v5.1 | Rust GUI exe | 歷史版 | 新增圖形介面版（勾選選項、預覽掃描、即時 log、容量總計）與程式圖示 |
+| v5.2 | Rust GUI exe | 歷史版 | GUI 美化：深色主題、卡片化版面、選項說明、總計大字顯示；非管理員時可一鍵以系統管理員身分重新啟動 |
+| v5.2.1 | Rust GUI exe | 歷史版 | 修正版面寬度：卡片、按鈕列與 log 區撐滿視窗寬度 |
+| v5.3.0～v5.3.3 | Rust GUI/CLI exe | **已取消／Release 已刪除** | 卡片牆版面實機跑版，功能已併入 v5.2.2，請勿下載舊備份 |
+| v5.2.2 | Rust GUI/CLI exe | 歷史版 | 版面回到 v5.2.1 原版（不要卡片牆），功能保留六模組與一鍵清理勾選（預設快取＋系統），殘留/重複只掃描、勾選確認才刪 |
+| v5.2.3 | Rust GUI/CLI exe | **最新版** | 版本號改讀 Cargo.toml（CLI/GUI 不再寫死，修正 CLI 誤顯示 v5.3）；CLI 新增 `--version`／`/version`；功能與版面同 v5.2.2 |
 
-下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.2.2 為 GUI 版 `system-cleaner-gui-5.2.2-win-x64.exe`＋CLI 版 `system-cleaner-5.2.2-win-x64.exe`；舊版 GUI 亦保留）
+下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.2.3 為 GUI 版 `system-cleaner-gui-5.2.3-win-x64.exe`＋CLI 版 `system-cleaner-5.2.3-win-x64.exe`；舊版 GUI 亦保留）
 
-## GUI 版（v5.2.2，v5.2.1 版面＋v5.3 六模組）
+## GUI 版（v5.2.3，v5.2.1 版面＋六模組）
 
-下載 `system-cleaner-gui-5.2.2-win-x64.exe` 後直接雙擊開啟視窗（760×680）。版面照 v5.2.1：標題列、說明卡、清理模組選項卡（六模組勾選，預設勾快取＋系統，每列右側掃描按鈕）、一鍵清理按鈕、結果總計與 Log；勾好按一鍵依序掃描＋清理：
+下載 `system-cleaner-gui-5.2.3-win-x64.exe` 後直接雙擊開啟視窗（760×680）；放到桌面使用時可改名為「清理系統小程式2026.exe」（視窗標題仍顯示版本）。未簽章 exe 首次執行 Windows SmartScreen 可能跳警告，確認來源為本 repo Release 後選「其他資訊 → 仍要執行」。版面照 v5.2.1：標題列、說明卡、清理模組選項卡（六模組勾選，預設勾快取＋系統，每列右側掃描按鈕）、一鍵清理按鈕、結果總計與 Log；勾好按一鍵依序掃描＋清理：
 
 | 模組 | 功能 | 刪除行為 |
 |---|---|---|
@@ -52,7 +50,8 @@ Android 版（v1.0.0 APK）為同一套工具模組化介面：快取清理、�
 - `/prefetch` 清理 Prefetch
 - `/dism` 執行 DISM 元件清理
 - `/nopause` 結束後不暫停
-- `--module <名稱>` v5.3 工具模組：`cache` / `residue` / `system` / `apps` / `storage` / `duplicates`（duplicates 可加資料夾路徑，預設下載資料夾）；先掃描報告，`/dryrun` 只看不刪，殘留與重複檔案預設不勾選、CLI 不自動刪（請用 GUI 逐項勾選）
+- `--version`／`/version` 顯示版本（v5.2.3 起，版本讀 Cargo.toml）
+- `--module <名稱>` 六工具模組：`cache` / `residue` / `system` / `apps` / `storage` / `duplicates`（duplicates 可加資料夾路徑，預設下載資料夾）；先掃描報告，`/dryrun` 只看不刪，殘留與重複檔案預設不勾選、CLI 不自動刪（請用 GUI 逐項勾選）
 
 預設清理：使用者與系統暫存、INetCache、Chrome / Edge / Brave / Firefox / Opera 快取、資源回收筒。預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM；系統暫存清理需要系統管理員權限。
 
@@ -70,3 +69,7 @@ cargo build --release
 ## 展示與下載
 
 - 下載最新版（APK／EXE）：https://github.com/tsengmo/system-cleaner/releases/latest
+
+## 授權
+
+MIT License，見 [LICENSE](LICENSE)。
