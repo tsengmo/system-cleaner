@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::process::Command;
 
+pub mod modules;
+
 /// 逐行訊息回報的 callback 型別。
 pub type Log<'a> = &'a mut (dyn FnMut(String) + Send);
 
@@ -37,12 +39,12 @@ pub struct Options {
 // 環境路徑：從環境變數組出要清理的位置（跟 v4 用同一組變數）
 // ---------------------------------------------------------------------------
 pub struct EnvPaths {
-    local_app_data: Option<PathBuf>, // %LOCALAPPDATA%
-    app_data: Option<PathBuf>,       // %APPDATA%
-    temp: Option<PathBuf>,           // %TEMP%
-    system_root: Option<PathBuf>,    // %SYSTEMROOT%
-    user_profile: Option<PathBuf>,   // %USERPROFILE%
-    system_drive: Option<PathBuf>,   // %SystemDrive%\
+    pub(crate) local_app_data: Option<PathBuf>, // %LOCALAPPDATA%
+    pub(crate) app_data: Option<PathBuf>,       // %APPDATA%
+    pub(crate) temp: Option<PathBuf>,           // %TEMP%
+    pub(crate) system_root: Option<PathBuf>,    // %SYSTEMROOT%
+    pub(crate) user_profile: Option<PathBuf>,   // %USERPROFILE%
+    pub(crate) system_drive: Option<PathBuf>,   // %SystemDrive%\
 }
 
 impl EnvPaths {
@@ -60,7 +62,7 @@ impl EnvPaths {
 
     /// 路徑安全檢查：絕不清理這些「根目錄級」的路徑本身。
     /// bat 版用字串比對，Rust 版先正規化再比對，比較不容易被繞過。
-    fn is_unsafe(&self, path: &Path) -> bool {
+    pub(crate) fn is_unsafe(&self, path: &Path) -> bool {
         let roots = [
             self.system_drive.as_deref(),
             self.user_profile.as_deref(),
@@ -108,7 +110,7 @@ impl<'a> Cleaner<'a> {
 }
 
 /// 遞迴計算資料夾大小（讀不到的檔案跳過，不中斷）。
-fn dir_size(path: &Path) -> u64 {
+pub(crate) fn dir_size(path: &Path) -> u64 {
     let mut total = 0u64;
     if let Ok(entries) = fs::read_dir(path) {
         for entry in entries.flatten() {
@@ -129,7 +131,7 @@ fn dir_size(path: &Path) -> u64 {
 
 /// 刪除資料夾「內容」（保留資料夾本身），回傳實際清掉的 bytes。
 /// 被鎖定的檔案刪不掉就跳過，跟 bat 版 del /f /q 的行為一致。
-fn clear_dir_contents(path: &Path) -> u64 {
+pub(crate) fn clear_dir_contents(path: &Path) -> u64 {
     let mut freed = 0u64;
     if let Ok(entries) = fs::read_dir(path) {
         for entry in entries.flatten() {

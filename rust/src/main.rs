@@ -5,11 +5,41 @@
 
 use std::env;
 use std::io::{self, BufRead, Write};
-use system_cleaner::{execute, is_admin, Options};
+use system_cleaner::modules::{checked_size, clean_items, scan_duplicates_in, scan_module, ModuleKind};
+use system_cleaner::{execute, human, is_admin, Options};
 
-fn parse_args() -> Option<Options> {
+struct Args {
+    opt: Options,
+    module: Option<ModuleKind>,
+    module_path: Option<String>,
+}
+
+fn parse_args() -> Option<Args> {
     let mut opt = Options::default();
-    for arg in env::args().skip(1) {
+    let mut module: Option<ModuleKind> = None;
+    let mut module_path: Option<String> = None;
+    let mut iter = env::args().skip(1).peekable();
+    while let Some(arg) = iter.next() {
+        // --module <name> [path]：v5.3 工具模組（path 僅 duplicates 用）
+        if arg.eq_ignore_ascii_case("--module") || arg.eq_ignore_ascii_case("/module") {
+            match iter.next().and_then(|n| ModuleKind::from_id(&n)) {
+                Some(kind) => {
+                    module = Some(kind);
+                    if kind == ModuleKind::Duplicates {
+                        if let Some(next) = iter.peek() {
+                            if !next.starts_with('-') && (!next.starts_with('/') || std::path::Path::new(next).exists()) {
+                                module_path = iter.next();
+                            }
+                        }
+                    }
+                }
+                None => {
+                    eprintln!("[警告] --module 需要模組名稱：cache / residue / system / apps / storage / duplicates");
+                    return None;
+                }
+            }
+            continue;
+        }
         // 統一格式：去掉開頭的 / 或 --，轉小寫後比對
         let key = arg.trim_start_matches(['/', '-']).to_ascii_lowercase();
         match key.as_str() {
@@ -24,11 +54,11 @@ fn parse_args() -> Option<Options> {
             other => eprintln!("[警告] 不認識的參數：{other}（已忽略）"),
         }
     }
-    Some(opt)
+    Some(Args { opt, module, module_path })
 }
 
 fn print_help() {
-    println!("系統清理工具 v5.0 Rust 版");
+    println!("系統清理工具 v5.3 Rust 版");
     println!();
     println!("用法：system-cleaner [參數]（/xxx 與 --xxx 都可以）");
     println!();
@@ -41,19 +71,77 @@ fn print_help() {
     println!("  /nopause    完成後不暫停等待按鍵");
     println!("  /?          顯示說明");
     println!();
+    println!("工具模組（v5.3）：--module <名稱>，先掃描報告，/dryrun 只看不刪");
+    println!("  cache       快取清理（瀏覽器快取）");
+    println!("  residue     殘留清理（預設不勾，CLI 不自動刪，請用 GUI 勾選）");
+    println!("  system      系統清理（暫存、INetCache）");
+    println!("  apps        應用管理（已安裝清單，唯讀）");
+    println!("  storage     空間分析（最大資料夾排行，唯讀）");
+    println!("  duplicates  重複檔案（可加資料夾路徑，預設下載資料夾）");
+    println!();
     println!("範例：system-cleaner /dryrun");
     println!("範例：system-cleaner /privacy");
+    println!("範例：system-cleaner --module storage /dryrun");
+}
+
+fn run_module(kind: ModuleKind, path: Option<String>, opt: &Options) {
+    println!("============================================");
+    println!("系統清理工具 v5.3 — {} {}", kind.title(), kind.subtitle());
+    println!("============================================");
+    let items = match (&kind, &path) {
+        (ModuleKind::Duplicates, Some(dir)) => {
+            scan_duplicates_in(std::path::Path::new(dir))
+        }
+        _ => scan_module(kind),
+    };
+    for item in &items {
+        let mark = if item.checked { "[勾選]" } else { "[    ]" };
+        println!("{mark} {} — {}", item.label, human(item.size));
+        println!("       {}", item.detail);
+    }
+    println!();
+    if kind.read_only() {
+        println!("唯讀報告，未刪除任何檔案。");
+        return;
+    }
+    println!("勾選項目預計釋放 {}。", human(checked_size(&items)));
+    if opt.dry_run {
+        println!("預覽模式，未刪除任何檔案。");
+        return;
+    }
+    if checked_size(&items) == 0 {
+        println!("沒有預設勾選的項目（殘留/重複檔案請用 GUI 逐項勾選），未刪除任何檔案。");
+        return;
+    }
+    if !opt.assume_yes {
+        print!("確定要清理勾選項目嗎？輸入 Y 後按 Enter：");
+        let _ = io::stdout().flush();
+        let mut line = String::new();
+        let confirmed = io::stdin().lock().read_line(&mut line).is_ok()
+            && line.trim().eq_ignore_ascii_case("y");
+        if !confirmed {
+            println!("已取消，未刪除任何檔案。");
+            return;
+        }
+    }
+    let total = clean_items(&items, &mut |line| println!("{line}"));
+    println!("清理完成，共清出 {}。", human(total));
 }
 
 fn main() {
-    let Some(opt) = parse_args() else {
+    let Some(Args { opt, module, module_path }) = parse_args() else {
         print_help();
         return;
     };
+    if let Some(kind) = module {
+        run_module(kind, module_path, &opt);
+        pause(&opt);
+        return;
+    }
     let admin = is_admin();
 
     println!("============================================");
-    println!("系統清理工具 v5.0 Rust 版");
+    println!("系統清理工具 v5.3 Rust 版");
     println!("============================================");
     println!();
     println!("將清理：使用者與系統暫存檔、瀏覽器快取、資源回收筒");

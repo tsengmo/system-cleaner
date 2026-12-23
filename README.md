@@ -14,12 +14,28 @@ Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**�
 | v5.1 | Rust GUI exe | 新增圖形介面版（勾選選項、預覽掃描、即時 log、容量總計）與程式圖示；CLI 版行為不變，兩者共用同一套清理核心 |
 | v5.2 | Rust GUI exe | GUI 美化：深色主題、卡片化版面、選項說明、總計大字顯示；非管理員時可一鍵以系統管理員身分重新啟動。清理功能與 CLI 行為不變 |
 | v5.2.1 | Rust GUI exe | 修正版面寬度：卡片、按鈕列與 log 區撐滿視窗寬度，縮放時跟著伸縮 |
+| v5.3.0 | Rust GUI/CLI exe | 工具卡片牆模組化：快取清理、殘留清理、系統清理、應用管理、空間分析、重複檔案；先掃描報告、勾選確認才刪 |
 
-下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.2.1 為 GUI 版 `system-cleaner-gui-5.2.1-win-x64.exe`（v5.1/v5.2 GUI 版亦保留））
+下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.3.0 為 GUI 版 `system-cleaner-gui-5.3.0-win-x64.exe`＋CLI 版 `system-cleaner-5.3.0-win-x64.exe`；舊版 GUI 亦保留）
 
-## GUI 版（v5.1 起，v5.2 深色主題）
+## GUI 版（v5.3 工具卡片牆）
 
-下載 `system-cleaner-gui-5.2.1-win-x64.exe` 後直接雙擊開啟視窗：勾選需要的選項（隱私模式、Prefetch、DISM、不關閉瀏覽器），先按「預覽掃描」看預計清出多少，確認後按「開始清理」。清理過程即時顯示在視窗下方，完成後顯示總計容量。需要完整清理系統暫存檔時，按視窗內的「以系統管理員身分重新啟動」，或右鍵以系統管理員身分執行。
+下載 `system-cleaner-gui-5.3.0-win-x64.exe` 後直接雙擊開啟視窗。首頁是六張工具卡（圖示、名稱、說明、上次掃描結果、掃描按鈕），深色主題、卡片撐滿寬度、依視窗寬度自動 3／2／1 欄排列：
+
+| 模組 | 功能 | 刪除行為 |
+|---|---|---|
+| 快取清理 AppCleaner | Chrome / Edge / Brave / Firefox / Opera 快取 | 掃描後勾選清理（預設勾選） |
+| 殘留清理 CorpseFinder | AppData / ProgramData 對照已安裝清單找殘留資料夾（白名單保護系統資料夾） | 預設不勾選，逐項確認 |
+| 系統清理 SystemCleaner | 暫存檔、INetCache、資源回收筒；含隱私模式 / Prefetch / DISM / 不關閉瀏覽器選項與完整清理 | 掃描勾選，或一鍵完整清理（行為同 v5.2） |
+| 應用管理 AppControl | 已安裝程式清單、大小、解除安裝指令 | 唯讀報告 |
+| 空間分析 StorageAnalyzer | 使用者資料夾與 LocalAppData 最大資料夾排行（長條圖） | 唯讀報告 |
+| 重複檔案 Deduplicator | 下載資料夾大小分組＋SHA-256 比對 | 每組保留一份，其餘預設不勾選 |
+
+每模組流程統一：掃描 → 結果清單（勾選）→ 預覽容量 → 確認清理 → 結果總計。預設不刪 Cookie/Prefetch、不跑 DISM。需要完整清理系統暫存檔時，按視窗內的「以系統管理員身分重新啟動」，或右鍵以系統管理員身分執行。
+
+## Android 版
+
+Android 版（v1.0.0 APK）為同一套工具模組化介面：快取清理、殘留清理、系統清理、應用管理、空間分析、重複檔案。受 Android 安全限制，只刪除本 App 自己的快取；其他模組先掃描報告，刪除動作導向系統設定頁由使用者確認。不上傳任何資料、無廣告、無追蹤。APK 透過 GitHub Release 下載側載安裝（未上架 Play 商店）。原始碼與圖示見 `android/`（`MainActivity.java` 單檔實作）。
 
 ## 使用方式（v4 bat / v5 CLI exe 通用）
 
@@ -32,6 +48,7 @@ Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**�
 - `/prefetch` 清理 Prefetch
 - `/dism` 執行 DISM 元件清理
 - `/nopause` 結束後不暫停
+- `--module <名稱>` v5.3 工具模組：`cache` / `residue` / `system` / `apps` / `storage` / `duplicates`（duplicates 可加資料夾路徑，預設下載資料夾）；先掃描報告，`/dryrun` 只看不刪，殘留與重複檔案預設不勾選、CLI 不自動刪（請用 GUI 逐項勾選）
 
 預設清理：使用者與系統暫存、INetCache、Chrome / Edge / Brave / Firefox / Opera 快取、資源回收筒。預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM；系統暫存清理需要系統管理員權限。
 
