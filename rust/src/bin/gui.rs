@@ -44,6 +44,10 @@ enum Msg {
     Done { total: u64, dry_run: bool },
     ScanDone { idx: usize, items: Vec<ScanItem> },
     CleanDone { idx: usize, total: u64 },
+    OneClickDone {
+        results: Vec<(usize, Vec<ScanItem>, u64)>,
+        total: u64,
+    },
 }
 
 struct App {
@@ -61,6 +65,9 @@ struct App {
     // 模組卡片牆狀態
     results: [Option<Vec<ScanItem>>; 6],
     last_result: [Option<String>; 6],
+    /// 一鍵清理勾選的模組（預設只勾安全項目：快取＋系統）。
+    checked_modules: [bool; 6],
+    show_confirm_oneclick: bool,
     selected: Option<usize>,
     rx: Option<Receiver<Msg>>,
 }
@@ -82,6 +89,8 @@ impl App {
             summary: None,
             results: Default::default(),
             last_result: Default::default(),
+            checked_modules: [true, false, true, false, false, false],
+            show_confirm_oneclick: false,
             selected: None,
             rx: None,
         }
@@ -158,6 +167,65 @@ impl App {
         });
     }
 
+    /// 一鍵清理：依序掃描＋清理勾選模組。
+    /// 安全模組（快取/系統）清掃描預設勾選項目；殘留/重複檔案項目
+    /// 預設不勾，一鍵只掃描報告、需單卡勾選確認才刪；唯讀模組只報告。
+    fn start_oneclick(&mut self, ctx: &egui::Context) {
+        let selected: Vec<usize> = (0..6).filter(|&i| self.checked_modules[i]).collect();
+        if selected.is_empty() {
+            return;
+        }
+        self.running = true;
+        self.summary = None;
+        self.log = vec!["一鍵清理開始…".to_string()];
+        let tx = self.channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let mut results = Vec::new();
+            let mut grand_total = 0u64;
+            for idx in selected {
+                let kind = ModuleKind::all()[idx];
+                let _ = tx.send(Msg::Line(format!("掃描中：{}…", kind.title())));
+                ctx.request_repaint();
+                let items = scan_module(kind);
+                let mut cleaned = 0u64;
+                if kind.read_only() {
+                    let _ = tx.send(Msg::Line(format!(
+                        "{}：{} 項（唯讀報告，未刪除）",
+                        kind.title(),
+                        items.len()
+                    )));
+                } else if matches!(kind, ModuleKind::Residue | ModuleKind::Duplicates) {
+                    let _ = tx.send(Msg::Line(format!(
+                        "{}：掃描 {} 項，項目預設不勾，請在下方清單勾選確認後清理（未刪除）",
+                        kind.title(),
+                        items.len()
+                    )));
+                } else {
+                    let tx_log = tx.clone();
+                    let ctx_log = ctx.clone();
+                    cleaned = clean_items(&items, &mut move |line| {
+                        let _ = tx_log.send(Msg::Line(line));
+                        ctx_log.request_repaint();
+                    });
+                    let _ = tx.send(Msg::Line(format!(
+                        "{}：已清 {}",
+                        kind.title(),
+                        human(cleaned)
+                    )));
+                }
+                grand_total += cleaned;
+                results.push((idx, items, cleaned));
+                ctx.request_repaint();
+            }
+            let _ = tx.send(Msg::OneClickDone {
+                results,
+                total: grand_total,
+            });
+            ctx.request_repaint();
+        });
+    }
+
     fn poll(&mut self) {
         if let Some(rx) = &self.rx {
             while let Ok(msg) = rx.try_recv() {
@@ -206,6 +274,23 @@ impl App {
                         self.summary = Some((false, total));
                         self.last_result[idx] = Some(format!("已清 {}", human(total)));
                         self.results[idx] = None;
+                    }
+                    Msg::OneClickDone { results, total } => {
+                        self.running = false;
+                        self.summary = Some((false, total));
+                        for (idx, items, cleaned) in results {
+                            let kind = ModuleKind::all()[idx];
+                            self.last_result[idx] = Some(if kind.read_only() {
+                                format!("{} 項（唯讀）", items.len())
+                            } else if cleaned > 0 {
+                                format!("已清 {}", human(cleaned))
+                            } else {
+                                format!("{} 項 · 待勾選確認", items.len())
+                            });
+                            self.results[idx] = Some(items);
+                        }
+                        self.log
+                            .push(format!("一鍵清理完成，共清出 {}", human(total)));
                     }
                 }
             }
@@ -341,7 +426,8 @@ fn restart_as_admin(ctx: &egui::Context) {
 impl App {
     /// 工具卡片牆：寬度 >=900 三欄、>=600 兩欄、其餘一欄，卡片撐滿寬度。
     fn card_wall(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let width = ui.available_width();
+        // 預留垂直捲軸寬度，避免右側卡片被捲軸蓋住/截斷。
+        let width = (ui.available_width() - 28.0).max(320.0);
         let cols = if width >= 900.0 {
             3
         } else if width >= 600.0 {
@@ -350,7 +436,7 @@ impl App {
             1
         };
         let gap = 12.0;
-        let card_w = (width - gap * (cols as f32 - 1.0)) / cols as f32;
+        let card_w = (width - gap * (cols as f32 - 1.0) - 8.0) / cols as f32;
         let kinds = ModuleKind::all();
         for row in 0..kinds.len().div_ceil(cols) {
             ui.horizontal(|ui| {
@@ -408,6 +494,7 @@ impl App {
                             ui.label(egui::RichText::new(kind.desc()).size(13.0).color(MUTED));
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
+                                ui.checkbox(&mut self.checked_modules[idx], "一鍵");
                                 let last = self.last_result[idx]
                                     .clone()
                                     .unwrap_or_else(|| "尚未掃描".to_string());
@@ -446,7 +533,7 @@ impl App {
     fn module_detail(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(idx) = self.selected else {
             card().show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
+                ui.set_min_width((ui.available_width() - 28.0).max(320.0));
                 ui.label(
                     egui::RichText::new(
                         "點任一工具卡的「掃描」開始。先掃描報告、勾選確認才會刪除；不會刪除下載、文件、桌面、瀏覽器密碼與書籤。",
@@ -459,7 +546,7 @@ impl App {
         };
         let kind = ModuleKind::all()[idx];
         card().show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
+            ui.set_min_width((ui.available_width() - 28.0).max(320.0));
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(format!("{} {}", kind.title(), kind.subtitle()))
@@ -557,7 +644,7 @@ impl App {
                 .max_height(320.0)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
+                    ui.set_min_width((ui.available_width() - 28.0).max(320.0));
                     for item in items.iter_mut() {
                         ui.horizontal(|ui| {
                             if item.action == ItemAction::ReportOnly {
@@ -663,12 +750,11 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::same(20)))
             .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
+                ui.set_min_width((ui.available_width() - 28.0).max(320.0));
                 egui::ScrollArea::vertical()
                     .id_salt("main-scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
                         // ---- 標題列 ----
                         ui.horizontal(|ui| {
                             let (rect, _) =
@@ -715,7 +801,7 @@ impl eframe::App for App {
                                 ))
                                 .inner_margin(egui::Margin::same(14))
                                 .show(ui, |ui| {
-                                    ui.set_min_width(ui.available_width());
+                                    ui.set_min_width((ui.available_width() - 28.0).max(320.0));
                                     ui.horizontal(|ui| {
                                         ui.label(
                                             egui::RichText::new(
@@ -755,6 +841,43 @@ impl eframe::App for App {
                             ui.add_space(12.0);
                         }
 
+                        // ---- 一鍵清理 ----
+                        {
+                            let n = self.checked_modules.iter().filter(|&&c| c).count();
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add_enabled(
+                                        !self.running && n > 0,
+                                        egui::Button::new(
+                                            egui::RichText::new(format!(
+                                                "一鍵清理（已勾選 {n} 項）"
+                                            ))
+                                            .size(18.0)
+                                            .strong()
+                                            .color(egui::Color32::WHITE),
+                                        )
+                                        .fill(ACCENT)
+                                        .corner_radius(egui::CornerRadius::same(10))
+                                        .min_size(egui::vec2(260.0, 48.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    self.show_confirm_oneclick = true;
+                                }
+                                ui.label(
+                                    egui::RichText::new(
+                                        "勾選下方卡片後按一鍵，依序掃描＋清理；殘留/重複檔案只掃描，需勾選確認才刪。",
+                                    )
+                                    .size(13.5)
+                                    .color(MUTED),
+                                );
+                                if self.running {
+                                    ui.spinner();
+                                }
+                            });
+                            ui.add_space(12.0);
+                        }
+
                         // ---- 卡片牆 ----
                         self.card_wall(ui, ctx);
                         ui.add_space(2.0);
@@ -774,7 +897,7 @@ impl eframe::App for App {
                                 ))
                                 .inner_margin(egui::Margin::same(16))
                                 .show(ui, |ui| {
-                                    ui.set_min_width(ui.available_width());
+                                    ui.set_min_width((ui.available_width() - 28.0).max(320.0));
                                     ui.horizontal(|ui| {
                                         ui.label(
                                             egui::RichText::new(if dry_run {
@@ -803,7 +926,7 @@ impl eframe::App for App {
                             .stroke(egui::Stroke::new(1.0, BORDER))
                             .inner_margin(egui::Margin::same(14))
                             .show(ui, |ui| {
-                                ui.set_min_width(ui.available_width());
+                                ui.set_min_width((ui.available_width() - 28.0).max(320.0));
                                 egui::ScrollArea::vertical()
                                     .id_salt("log-scroll")
                                     .stick_to_bottom(true)
@@ -897,6 +1020,78 @@ impl eframe::App for App {
             }
         }
 
+        // ---- 一鍵清理確認 ----
+        if self.show_confirm_oneclick {
+            let names: Vec<&str> = (0..6)
+                .filter(|&i| self.checked_modules[i])
+                .map(|i| ModuleKind::all()[i].title())
+                .collect();
+            let mut open = true;
+            egui::Window::new("確認一鍵清理")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    ui.set_min_width(380.0);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "將依序掃描＋清理：{}。",
+                            names.join("、")
+                        ))
+                        .size(15.0)
+                        .color(TEXT),
+                    );
+                    ui.label(
+                        egui::RichText::new(
+                            "快取/系統直接清理；殘留/重複檔案只掃描，勾選確認才刪。刪除後無法復原。",
+                        )
+                        .size(14.0)
+                        .color(AMBER),
+                    );
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("確定一鍵清理")
+                                        .size(15.0)
+                                        .strong()
+                                        .color(egui::Color32::WHITE),
+                                )
+                                .fill(ACCENT)
+                                .corner_radius(egui::CornerRadius::same(8))
+                                .min_size(egui::vec2(150.0, 40.0)),
+                            )
+                            .clicked()
+                        {
+                            self.show_confirm_oneclick = false;
+                            self.start_oneclick(ctx);
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("取消")
+                                        .size(15.0)
+                                        .strong()
+                                        .color(TEXT),
+                                )
+                                .fill(PANEL_LIGHT)
+                                .stroke(egui::Stroke::new(1.0, BORDER))
+                                .corner_radius(egui::CornerRadius::same(8))
+                                .min_size(egui::vec2(110.0, 40.0)),
+                            )
+                            .clicked()
+                        {
+                            self.show_confirm_oneclick = false;
+                        }
+                    });
+                });
+            if !open {
+                self.show_confirm_oneclick = false;
+            }
+        }
+
         // ---- 模組清理確認 ----
         if let Some(idx) = self.confirm_clean_idx {
             let kind = ModuleKind::all()[idx];
@@ -975,8 +1170,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("系統清理工具 v5.3.0")
-            .with_inner_size([980.0, 780.0])
-            .with_min_inner_size([640.0, 560.0]),
+            .with_inner_size([1080.0, 800.0])
+            .with_min_inner_size([920.0, 700.0]),
         ..Default::default()
     };
     eframe::run_native(

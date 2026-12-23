@@ -23,6 +23,7 @@ eframe = { version = "0.38", default-features = false, features = ["glow", "defa
 winresource = "0.1"
 
 [profile.release]
-opt-level = 3
-lto = true
+# LTO 版在桌機啟動即 0xC0000005 崩潰（2026-12-23 實測），關閉 LTO。
+opt-level = 2
+lto = false
 strip = true
