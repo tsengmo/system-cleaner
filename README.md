@@ -1,6 +1,6 @@
 # 系統清理工具 System Cleaner
 
-Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**（`bat/` 資料夾的 `system-cleaner-v1.bat`～`system-cleaner-v4.bat`），**v5 起以 Rust 重寫**（原始碼在 [`rust/`](rust/)，單一 exe 執行檔，含清理容量統計）。
+Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**（根目錄的 `system-cleaner-v1.bat`～`system-cleaner-v4.bat`），**v5 起以 Rust 重寫**（原始碼在 [`rust/`](rust/)，單一 exe 執行檔，含清理容量統計）。
 
 ## 版本沿革
 
