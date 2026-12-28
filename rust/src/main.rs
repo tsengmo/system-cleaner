@@ -6,7 +6,7 @@
 use std::env;
 use std::io::{self, BufRead, Write};
 use system_cleaner::modules::{checked_size, clean_items, scan_duplicates_in, scan_module, ModuleKind};
-use system_cleaner::{execute, human, is_admin, Options};
+use system_cleaner::{check_update, execute, human, is_admin, Options, VERSION};
 
 struct Args {
     opt: Options,
@@ -14,13 +14,21 @@ struct Args {
     module_path: Option<String>,
 }
 
-fn parse_args() -> Option<Args> {
+enum Parsed {
+    Run(Args),
+    Help,
+    Version,
+    /// 未知參數：印用法並以非 0 結束，絕不落入清理確認。
+    Unknown(String),
+}
+
+fn parse_args() -> Parsed {
     let mut opt = Options::default();
     let mut module: Option<ModuleKind> = None;
     let mut module_path: Option<String> = None;
     let mut iter = env::args().skip(1).peekable();
     while let Some(arg) = iter.next() {
-        // --module <name> [path]：v5.3 工具模組（path 僅 duplicates 用）
+        // --module <name> [path]：工具模組（path 僅 duplicates 用）
         if arg.eq_ignore_ascii_case("--module") || arg.eq_ignore_ascii_case("/module") {
             match iter.next().and_then(|n| ModuleKind::from_id(&n)) {
                 Some(kind) => {
@@ -35,7 +43,7 @@ fn parse_args() -> Option<Args> {
                 }
                 None => {
                     eprintln!("[警告] --module 需要模組名稱：cache / residue / system / apps / storage / duplicates");
-                    return None;
+                    return Parsed::Unknown("--module".to_string());
                 }
             }
             continue;
@@ -50,15 +58,16 @@ fn parse_args() -> Option<Args> {
             "prefetch" => opt.prefetch = true,
             "dism" => opt.dism = true,
             "nopause" | "no-pause" => opt.no_pause = true,
-            "?" | "help" | "h" => return None, // None = 顯示說明
-            other => eprintln!("[警告] 不認識的參數：{other}（已忽略）"),
+            "?" | "help" | "h" => return Parsed::Help,
+            "version" | "v" => return Parsed::Version,
+            _ => return Parsed::Unknown(arg.clone()),
         }
     }
-    Some(Args { opt, module, module_path })
+    Parsed::Run(Args { opt, module, module_path })
 }
 
 fn print_help() {
-    println!("系統清理工具 v5.3 Rust 版");
+    println!("系統清理工具 v{VERSION} Rust 版");
     println!();
     println!("用法：system-cleaner [參數]（/xxx 與 --xxx 都可以）");
     println!();
@@ -70,8 +79,9 @@ fn print_help() {
     println!("  /dism       另外執行 DISM 元件清理，需要系統管理員身分");
     println!("  /nopause    完成後不暫停等待按鍵");
     println!("  /?          顯示說明");
+    println!("  --version   顯示版本（-V、/version 亦可）");
     println!();
-    println!("工具模組（v5.3）：--module <名稱>，先掃描報告，/dryrun 只看不刪");
+    println!("工具模組：--module <名稱>，先掃描報告，/dryrun 只看不刪");
     println!("  cache       快取清理（瀏覽器快取）");
     println!("  residue     殘留清理（預設不勾，CLI 不自動刪，請用 GUI 勾選）");
     println!("  system      系統清理（暫存、INetCache）");
@@ -86,7 +96,7 @@ fn print_help() {
 
 fn run_module(kind: ModuleKind, path: Option<String>, opt: &Options) {
     println!("============================================");
-    println!("系統清理工具 v5.3 — {} {}", kind.title(), kind.subtitle());
+    println!("系統清理工具 v{VERSION} — {} {}", kind.title(), kind.subtitle());
     println!("============================================");
     let items = match (&kind, &path) {
         (ModuleKind::Duplicates, Some(dir)) => {
@@ -129,19 +139,43 @@ fn run_module(kind: ModuleKind, path: Option<String>, opt: &Options) {
 }
 
 fn main() {
-    let Some(Args { opt, module, module_path }) = parse_args() else {
-        print_help();
-        return;
+    let Args { opt, module, module_path } = match parse_args() {
+        Parsed::Run(args) => args,
+        Parsed::Help => {
+            print_help();
+            return;
+        }
+        Parsed::Version => {
+            println!("system-cleaner v{VERSION}");
+            return;
+        }
+        Parsed::Unknown(arg) => {
+            eprintln!("[錯誤] 不認識的參數：{arg}");
+            eprintln!();
+            print_help();
+            std::process::exit(2);
+        }
+    };
+    // 背景查更新（只提示、不下載），結束前若已查到才顯示，不拖慢啟動。
+    let (upd_tx, upd_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = upd_tx.send(check_update());
+    });
+    let show_update = |rx: &std::sync::mpsc::Receiver<Option<(String, String)>>| {
+        if let Ok(Some((ver, url))) = rx.try_recv() {
+            println!("[更新] 有新版 v{ver}，下載：{url}");
+        }
     };
     if let Some(kind) = module {
         run_module(kind, module_path, &opt);
+        show_update(&upd_rx);
         pause(&opt);
         return;
     }
     let admin = is_admin();
 
     println!("============================================");
-    println!("系統清理工具 v5.3 Rust 版");
+    println!("系統清理工具 v{VERSION} Rust 版");
     println!("============================================");
     println!();
     println!("將清理：使用者與系統暫存檔、瀏覽器快取、資源回收筒");
@@ -180,6 +214,7 @@ fn main() {
 
     execute(&opt, &mut |line| println!("{line}"));
 
+    show_update(&upd_rx);
     pause(&opt);
 }
 

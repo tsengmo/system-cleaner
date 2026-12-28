@@ -1,6 +1,18 @@
 # 系統清理工具 System Cleaner
 
-Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**（根目錄的 `system-cleaner-v1.bat`～`system-cleaner-v4.bat`），**v5 起以 Rust 重寫**（原始碼在 [`rust/`](rust/)，單一 exe 執行檔，含清理容量統計）。
+【[下載最新版](https://github.com/tsengmo/system-cleaner/releases/latest)】·【[所有版本](https://github.com/tsengmo/system-cleaner/releases)】
+
+Windows 系統暫存檔與瀏覽器快取清理工具。最新版 **v5.2.4**（GUI 版 `system-cleaner-gui-5.2.4-win-x64.exe`／ARM64 版另附，CLI 版 `system-cleaner-5.2.4-win-x64.exe`），下載後直接執行，免安裝。程式啟動時會檢查 GitHub 是否有新版，有新版只提示下載連結，不自動下載執行。
+
+**SHA-256 校驗**：Release 附 `SHA256SUMS` 檔，下載後在 PowerShell 比對：
+
+```powershell
+Get-FileHash .\system-cleaner-gui-5.2.4-win-x64.exe -Algorithm SHA256
+```
+
+輸出雜湊與 `SHA256SUMS` 中對應行一致才執行。未簽章 exe 首次執行 Windows SmartScreen 可能跳警告，確認來源為本 repo Release 後選「其他資訊 → 仍要執行」。
+
+**v1～v4 是 bat 版**（根目錄的 `system-cleaner-v1.bat`～`system-cleaner-v4.bat`），**v5 起以 Rust 重寫**（原始碼在 [`rust/`](rust/)，單一 exe 執行檔，含清理容量統計）。
 
 ## 版本沿革
 
@@ -16,13 +28,14 @@ Windows 系統暫存檔與瀏覽器快取清理工具。**v1～v4 是 bat 版**�
 | v5.2.1 | Rust GUI exe | 歷史版 | 修正版面寬度：卡片、按鈕列與 log 區撐滿視窗寬度 |
 | v5.3.0～v5.3.3 | Rust GUI/CLI exe | **已取消／Release 已刪除** | 卡片牆版面實機跑版，功能已併入 v5.2.2，請勿下載舊備份 |
 | v5.2.2 | Rust GUI/CLI exe | 歷史版 | 版面回到 v5.2.1 原版（不要卡片牆），功能保留六模組與一鍵清理勾選（預設快取＋系統），殘留/重複只掃描、勾選確認才刪 |
-| v5.2.3 | Rust GUI/CLI exe | **最新版** | 版本號改讀 Cargo.toml（CLI/GUI 不再寫死，修正 CLI 誤顯示 v5.3）；CLI 新增 `--version`／`/version`；功能與版面同 v5.2.2 |
+| v5.2.3 | Rust GUI/CLI exe | 歷史版（版本標示有誤） | 功能與版面同 v5.2.2；但版本標示不一致（Release v5.2.3／檔名 5.2.2／CLI 自稱 v5.3），且 `--version` 未實作、未知參數會落入清理確認，請改用 v5.2.4 |
+| v5.2.4 | Rust GUI/CLI exe | **最新版** | 版本號改讀 Cargo.toml（CLI/GUI 不再寫死）；CLI 新增 `--version`／`-V`／`/version`，未知參數印用法並以錯誤碼結束、不落入清理確認；啟動檢查 GitHub 新版（只提示）；修正 GUI 提權後管理員狀態顯示；Release 附 SHA256SUMS；功能與版面同 v5.2.2 |
 
-下載：[Releases](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.2.3 為 GUI 版 `system-cleaner-gui-5.2.3-win-x64.exe`＋CLI 版 `system-cleaner-5.2.3-win-x64.exe`；舊版 GUI 亦保留）
+下載：[最新版](https://github.com/tsengmo/system-cleaner/releases/latest)／[所有版本](https://github.com/tsengmo/system-cleaner/releases)（v1～v4 為 bat 檔，v5.0 為 CLI 版 `system-cleaner-5.0.0-win-x64.exe`，v5.2.4 為 GUI 版＋CLI 版，x64 與 ARM64 皆附；舊版 GUI 亦保留）
 
-## GUI 版（v5.2.3，v5.2.1 版面＋六模組）
+## GUI 版（v5.2.4，v5.2.1 版面＋六模組）
 
-下載 `system-cleaner-gui-5.2.3-win-x64.exe` 後直接雙擊開啟視窗（760×680）；放到桌面使用時可改名為「清理系統小程式2026.exe」（視窗標題仍顯示版本）。未簽章 exe 首次執行 Windows SmartScreen 可能跳警告，確認來源為本 repo Release 後選「其他資訊 → 仍要執行」。版面照 v5.2.1：標題列、說明卡、清理模組選項卡（六模組勾選，預設勾快取＋系統，每列右側掃描按鈕）、一鍵清理按鈕、結果總計與 Log；勾好按一鍵依序掃描＋清理：
+下載 `system-cleaner-gui-5.2.4-win-x64.exe`（ARM64 機器下載 ARM64 版）後直接雙擊開啟視窗（760×680）；放到桌面使用時可改名為「清理系統小程式2026.exe」（視窗標題仍顯示版本）。版面照 v5.2.1：標題列、說明卡、清理模組選項卡（六模組勾選，預設勾快取＋系統，每列右側掃描按鈕）、一鍵清理按鈕、結果總計與 Log；勾好按一鍵依序掃描＋清理：
 
 | 模組 | 功能 | 刪除行為 |
 |---|---|---|
@@ -50,7 +63,7 @@ Android 版（v1.0.0 APK）為同一套工具模組化介面：快取清理、�
 - `/prefetch` 清理 Prefetch
 - `/dism` 執行 DISM 元件清理
 - `/nopause` 結束後不暫停
-- `--version`／`/version` 顯示版本（v5.2.3 起，版本讀 Cargo.toml）
+- `--version`／`-V`／`/version` 顯示版本（v5.2.4 起，版本讀 Cargo.toml）；未知參數印用法並以錯誤碼結束，不會進入清理確認
 - `--module <名稱>` 六工具模組：`cache` / `residue` / `system` / `apps` / `storage` / `duplicates`（duplicates 可加資料夾路徑，預設下載資料夾）；先掃描報告，`/dryrun` 只看不刪，殘留與重複檔案預設不勾選、CLI 不自動刪（請用 GUI 逐項勾選）
 
 預設清理：使用者與系統暫存、INetCache、Chrome / Edge / Brave / Firefox / Opera 快取、資源回收筒。預設不刪 Cookie、最近開啟紀錄、Prefetch，不執行 DISM；系統暫存清理需要系統管理員權限。

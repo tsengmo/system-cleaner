@@ -1,7 +1,7 @@
-//! 系統清理工具 GUI 版（v5.2.2）
+//! 系統清理工具 GUI 版（版本讀 Cargo.toml）
 //!
 //! 版面照 v5.2.1 原版（標題列、說明卡、選項卡、按鈕列、Log），
-//! 功能保留 v5.3 六模組（快取、殘留、系統、應用、空間、重複）
+//! 功能保留六模組（快取、殘留、系統、應用、空間、重複）
 //! 與一鍵清理勾選；不要卡片牆。每模組流程：掃描 → 結果清單勾選 →
 //! 確認清理。清理邏輯在 lib.rs / modules.rs，與 CLI 版共用；
 //! 掃描與清理在背景執行緒執行，UI 不凍結。
@@ -13,7 +13,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use system_cleaner::modules::{
     checked_size, clean_items, scan_module, ItemAction, ModuleKind, ScanItem,
 };
-use system_cleaner::{execute, human, is_admin, Options};
+use system_cleaner::{check_update, execute, human, is_admin, Options, VERSION};
 
 // ---- 配色（深藍底 + 藍色強調，沿用 v5.2）----
 const BG: egui::Color32 = egui::Color32::from_rgb(15, 23, 42);
@@ -63,12 +63,22 @@ struct App {
     show_confirm_oneclick: bool,
     selected: Option<usize>,
     rx: Option<Receiver<Msg>>,
+    /// 背景更新檢查結果接收端與提示文字（只提示、不自動下載）。
+    update_rx: Option<Receiver<Option<(String, String)>>>,
+    update_notice: Option<String>,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         setup_fonts(&cc.egui_ctx);
         setup_style(&cc.egui_ctx);
+        // 背景查更新，查到新版才顯示提示，不擋啟動。
+        let (upd_tx, upd_rx) = channel();
+        let upd_ctx = cc.egui_ctx.clone();
+        std::thread::spawn(move || {
+            let _ = upd_tx.send(check_update());
+            upd_ctx.request_repaint();
+        });
         App {
             privacy: false,
             prefetch: false,
@@ -86,6 +96,8 @@ impl App {
             show_confirm_oneclick: false,
             selected: None,
             rx: None,
+            update_rx: Some(upd_rx),
+            update_notice: None,
         }
     }
 
@@ -220,6 +232,11 @@ impl App {
     }
 
     fn poll(&mut self) {
+        if let Some(rx) = &self.update_rx {
+            if let Ok(Some((ver, url))) = rx.try_recv() {
+                self.update_notice = Some(format!("有新版 v{ver}，下載：{url}"));
+            }
+        }
         if let Some(rx) = &self.rx {
             while let Ok(msg) = rx.try_recv() {
                 match msg {
@@ -749,7 +766,7 @@ impl eframe::App for App {
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                pill(ui, "v5.2.2", PANEL_LIGHT, TEXT);
+                                pill(ui, &format!("v{VERSION}"), PANEL_LIGHT, TEXT);
                                 if self.admin {
                                     pill(ui, "系統管理員", GREEN_BG, GREEN);
                                 }
@@ -818,6 +835,14 @@ impl eframe::App for App {
                             ui.add_space(12.0);
                         }
 
+                        if let Some(notice) = &self.update_notice {
+                            ui.label(
+                                egui::RichText::new(format!("[更新] {notice}"))
+                                    .size(13.5)
+                                    .color(AMBER),
+                            );
+                            ui.add_space(8.0);
+                        }
                         // ---- 模組單欄列表 ----
                         self.module_list(ui, ctx);
                         ui.add_space(14.0);
@@ -1149,15 +1174,16 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    let title = format!("系統清理工具 v{VERSION}");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("系統清理工具 v5.2.2")
+            .with_title(title.clone())
             .with_inner_size([760.0, 680.0])
             .with_min_inner_size([600.0, 540.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "系統清理工具 v5.2.2",
+        &title,
         options,
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )

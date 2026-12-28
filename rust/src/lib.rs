@@ -10,10 +10,12 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-#[cfg(windows)]
 use std::process::Command;
 
 pub mod modules;
+
+/// 程式版本：單一來源為 Cargo.toml 的 version，CLI/GUI 都讀這裡。
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 逐行訊息回報的 callback 型別。
 pub type Log<'a> = &'a mut (dyn FnMut(String) + Send);
@@ -285,9 +287,25 @@ impl Cleaner<'_> {
 // Windows 系統操作（非 Windows 平台編譯時自動變成空操作，方便在其他平台測試）
 // ---------------------------------------------------------------------------
 pub fn is_admin() -> bool {
-    // 跟 v4 一樣用 fltmc 判斷管理員身分
+    // 以目前程序的完整性等級判斷是否已提權（v5.2.4 修正）：
+    // whoami /groups 會列出 Mandatory Label，High = S-1-16-12288、
+    // System = S-1-16-16384。舊版用 fltmc 在 ARM64 上即使已提權也回報
+    // 失敗，造成 GUI 自提權後仍顯示「不是系統管理員」。
     #[cfg(windows)]
     {
+        let out = Command::new("whoami")
+            .arg("/groups")
+            .output();
+        if let Ok(out) = out {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if text.contains("S-1-16-12288") || text.contains("S-1-16-16384") {
+                return true;
+            }
+            if text.contains("S-1-16-") {
+                return false; // 有完整性標籤但非 High/System = 未提權
+            }
+        }
+        // whoami 不可用時退回舊方法
         Command::new("fltmc")
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -298,6 +316,59 @@ pub fn is_admin() -> bool {
     #[cfg(not(windows))]
     {
         false
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 更新檢查（v5.2.4）：查 GitHub releases/latest，免登入、只提示不下載。
+// 用 Windows 內建 curl.exe（Win10 1803+ 內建），短逾時；任何失敗都回 None
+// 安靜略過。呼叫端應放背景執行緒，不拖慢啟動、不擋主功能。
+// ---------------------------------------------------------------------------
+fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
+    let v = v.trim().trim_start_matches('v');
+    let mut it = v.split('.');
+    let major = it.next()?.parse().ok()?;
+    let minor = it.next().unwrap_or("0").parse().ok()?;
+    let patch = it.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
+/// 有新版時回傳 (新版號, 下載頁連結)，否則 None。
+pub fn check_update() -> Option<(String, String)> {
+    let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
+    let out = Command::new(curl)
+        .args([
+            "-s",
+            "--max-time",
+            "3",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            concat!("User-Agent: system-cleaner/", env!("CARGO_PKG_VERSION")),
+            "https://api.github.com/repos/tsengmo/system-cleaner/releases/latest",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let field = |key: &str| -> Option<String> {
+        let pat = format!("\"{key}\":");
+        let start = text.find(&pat)? + pat.len();
+        let rest = text[start..].trim_start().strip_prefix('"')?;
+        let end = rest.find('"')?;
+        Some(rest[..end].to_string())
+    };
+    let tag = field("tag_name")?;
+    let url = field("html_url")
+        .unwrap_or_else(|| "https://github.com/tsengmo/system-cleaner/releases/latest".to_string());
+    let latest = parse_version(&tag)?;
+    let current = parse_version(VERSION)?;
+    if latest > current {
+        Some((tag.trim_start_matches('v').to_string(), url))
+    } else {
+        None
     }
 }
 
