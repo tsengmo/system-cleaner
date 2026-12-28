@@ -43,7 +43,8 @@ jobs:
         run: |
           $version = $env:TAG -replace '^v', ''
           $cargo = Get-Content rust/Cargo.toml -Raw
-          if ($cargo -notmatch "(?m)^version = \"$([regex]::Escape($version))\"$") {
+          $pattern = '(?m)^version = "' + [regex]::Escape($version) + '"\r?$'
+          if ($cargo -notmatch $pattern) {
             throw "Tag $env:TAG does not match the version in rust/Cargo.toml"
           }
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
